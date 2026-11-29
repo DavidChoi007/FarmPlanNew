@@ -21616,6 +21616,7 @@ export default function UserIntroPage() {
                     { value: '불암3호', label: '불암3호', plantingType: '모종' },
                     { value: '불암플러스', label: '불암플러스', plantingType: '모종' },
                     { value: '휘파람골드', label: '휘파람골드', plantingType: '모종' },
+                    { value: '황금배추(원교20044호)', label: '황금배추(원교20044호)', plantingType: '모종' },
                     { value: '청명가을', label: '청명가을', plantingType: '씨' },
                     { value: '춘광', label: '춘광', plantingType: '모종' },
                   ],

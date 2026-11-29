@@ -393,11 +393,12 @@ if (typeof window !== 'undefined') {
   ];
 
   const DEFAULT_STANDARD_CULTIVARS = [
-    { cultivar_id: 'CV-BRM3', crop_id: 'CRP-CABBAGE', cultivar_name: '불암3호', maturity_type: '중생종', avg_growth_days: 77, characteristics: '결구력이 우수하고 재배 안정성이 뛰어난 가을배추 표준 품종' },
-    { cultivar_id: 'CV-BRMP', crop_id: 'CRP-CABBAGE', cultivar_name: '불암플러스', maturity_type: '중만생종', avg_growth_days: 80, characteristics: '구형과 결구 충실도가 강화된 가을 김장배추 품종' },
-    { cultivar_id: 'CV-HPRG', crop_id: 'CRP-CABBAGE', cultivar_name: '휘파람골드', maturity_type: '중생종', avg_growth_days: 78, characteristics: '뿌리혹병 내병성 및 고소한 맛이 우수한 가을배추 품종' },
-    { cultivar_id: 'CV-CMGA', crop_id: 'CRP-CABBAGE', cultivar_name: '청명가을', maturity_type: '중생종', avg_growth_days: 76, characteristics: '가을 직파 및 정식 겸용 내병성 배추 품종' },
-    { cultivar_id: 'CV-CHUNGWANG', crop_id: 'CRP-CABBAGE', cultivar_name: '춘광', maturity_type: '조생종', avg_growth_days: 65, characteristics: '봄재배 및 터널재배용 내추대성 배추 품종' },
+    { cultivar_id: 'CV-BRM3', crop_id: 'CRP-CABBAGE', cultivar_name: '불암3호', maturity_type: '중생종', avg_growth_days: 77, characteristics: '결구력이 우수하고 재배 안정성이 뛰어난 가을배추 표준 품종', min_temp: 5, max_temp: 25, opt_temp: '15~20', planting_type: '모종', germination_temp: '' },
+    { cultivar_id: 'CV-BRMP', crop_id: 'CRP-CABBAGE', cultivar_name: '불암플러스', maturity_type: '중만생종', avg_growth_days: 80, characteristics: '구형과 결구 충실도가 강화된 가을 김장배추 품종', min_temp: 5, max_temp: 25, opt_temp: '15~20', planting_type: '모종', germination_temp: '' },
+    { cultivar_id: 'CV-HPRG', crop_id: 'CRP-CABBAGE', cultivar_name: '휘파람골드', maturity_type: '중생종', avg_growth_days: 78, characteristics: '뿌리혹병 내병성 및 고소한 맛이 우수한 가을배추 품종', min_temp: 5, max_temp: 25, opt_temp: '15~20', planting_type: '모종', germination_temp: '' },
+    { cultivar_id: 'CV-HWANGGEUM', crop_id: 'CRP-CABBAGE', cultivar_name: '황금배추(원교20044호)', maturity_type: '중생종', avg_growth_days: 78, characteristics: '속잎이 노란 황금빛을 띠고 베타카로틴·루테인 함량과 고소한 맛·결구력이 우수한 기능성 가을배추 품종 (원교20044호)', min_temp: 5, max_temp: 25, opt_temp: '15~20', planting_type: '모종', germination_temp: '' },
+    { cultivar_id: 'CV-CMGA', crop_id: 'CRP-CABBAGE', cultivar_name: '청명가을', maturity_type: '중생종', avg_growth_days: 76, characteristics: '가을 직파 및 정식 겸용 내병성 배추 품종', min_temp: 5, max_temp: 25, opt_temp: '15~20', planting_type: '모종', germination_temp: '' },
+    { cultivar_id: 'CV-CHUNGWANG', crop_id: 'CRP-CABBAGE', cultivar_name: '춘광', maturity_type: '조생종', avg_growth_days: 65, characteristics: '봄재배 및 터널재배용 내추대성 배추 품종', min_temp: 5, max_temp: 25, opt_temp: '15~20', planting_type: '모종', germination_temp: '' },
     { cultivar_id: 'CV-SPR-CG', crop_id: 'CRP-SPR-CABBAGE', cultivar_name: '춘광', maturity_type: '조생종', avg_growth_days: 65, characteristics: '저온기 추대에 강하고 결구가 빠른 봄배추 대표 품종' },
     { cultivar_id: 'CV-HAENAM1', crop_id: 'CRP-WIN-CABBAGE', cultivar_name: '해남1호', maturity_type: '만생종', avg_growth_days: 110, characteristics: '내한성과 월동 저장성이 뛰어난 월동배추 대표 품종' },
     { cultivar_id: 'CV-DONGPUNG', crop_id: 'CRP-WIN-CABBAGE', cultivar_name: '동풍', maturity_type: '만생종', avg_growth_days: 115, characteristics: '저온 구비대력과 내한성이 우수한 월동배추 품종' },
@@ -982,7 +983,21 @@ if (typeof window !== 'undefined') {
 
       if (pullFromSupabase) {
         try {
-          const [sbSeedCats, sbSeedlingCats, sbFertCats, sbNutrCats, sbPestCats, sbCultStageCodes, sbCrops, sbCultivars] = await Promise.all([
+          const [
+            sbGroups,
+            sbSeedCats,
+            sbSeedlingCats,
+            sbFertCats,
+            sbNutrCats,
+            sbPestCats,
+            sbCultStageCodes,
+            sbCrops,
+            sbCultivars,
+            sbSystems,
+            sbGrowthTypes,
+            sbGrowthCodes,
+          ] = await Promise.all([
+            sbSelect('crop_group', 'select=*&order=sort_order.asc'),
             sbSelect('seed_category_code', 'select=*&order=sort_order.asc'),
             sbSelect('seedling_category_code', 'select=*&order=sort_order.asc'),
             sbSelect('fertilizer_category_code', 'select=*&order=sort_order.asc'),
@@ -991,22 +1006,125 @@ if (typeof window !== 'undefined') {
             sbSelect('cultivation_stage_basic_code', 'select=*&order=crop_id.asc,stage_order.asc'),
             sbSelect('crop', 'select=*'),
             sbSelect('cultivar', 'select=*'),
+            sbSelect('cropping_system', 'select=*'),
+            sbSelect('growth_type_code', 'select=*&order=sort_order.asc'),
+            sbSelect('growth_process_code', 'select=*&order=sort_order.asc'),
           ]);
+          if (Array.isArray(sbGroups) && sbGroups.length > 0) {
+            const gMap = new Map<string, any>();
+            for (const g of ov.groups || []) {
+              if (g?.group_id) gMap.set(g.group_id, g);
+            }
+            const sbGroupIds = new Set<string>();
+            for (const rg of sbGroups) {
+              if (rg?.group_id) {
+                sbGroupIds.add(rg.group_id);
+                gMap.set(rg.group_id, { ...(gMap.get(rg.group_id) || {}), ...rg });
+              }
+            }
+            for (const lg of ov.groups || []) {
+              if (lg?.group_id && !sbGroupIds.has(lg.group_id)) {
+                sbUpsert(
+                  'crop_group',
+                  {
+                    group_id: lg.group_id,
+                    group_name: lg.group_name || lg.group_id,
+                    description: lg.description || '',
+                    icon_name: lg.icon_name || 'Sprout',
+                    sort_order: Number(lg.sort_order) || 1,
+                    is_active: 1,
+                  },
+                  'group_id'
+                ).catch(() => {});
+              }
+            }
+            ov.groups = Array.from(gMap.values()).sort(
+              (a: any, b: any) => Number(a.sort_order || 99) - Number(b.sort_order || 99)
+            );
+          }
           if (Array.isArray(sbCrops) && sbCrops.length > 0) {
             const cMap = new Map<string, any>();
             for (const c of ov.crops || []) cMap.set(c.crop_id, c);
+            const sbCropIds = new Set<string>();
             for (const rc of sbCrops) {
-              if (rc?.crop_id) cMap.set(rc.crop_id, { ...(cMap.get(rc.crop_id) || {}), ...rc });
+              if (rc?.crop_id) {
+                sbCropIds.add(rc.crop_id);
+                cMap.set(rc.crop_id, { ...(cMap.get(rc.crop_id) || {}), ...rc });
+              }
+            }
+            for (const lc of ov.crops || []) {
+              if (lc?.crop_id && !sbCropIds.has(lc.crop_id)) {
+                sbUpsert(
+                  'crop',
+                  {
+                    crop_id: lc.crop_id,
+                    group_id: lc.group_id || 'GRP-LEAF',
+                    crop_name: lc.crop_name || lc.crop_id,
+                    scientific_name: lc.scientific_name || '',
+                    description: lc.description || '',
+                    min_temp: Number(lc.min_temp ?? 5),
+                    max_temp: Number(lc.max_temp ?? 25),
+                    opt_temp: String(lc.opt_temp || '15~20'),
+                    planting_type: lc.planting_type === '모종' ? '모종' : '씨',
+                    germination_temp: lc.planting_type === '모종' ? '' : String(lc.germination_temp || ''),
+                    is_active: 1,
+                  },
+                  'crop_id'
+                ).catch(() => {});
+              }
             }
             ov.crops = Array.from(cMap.values());
           }
           if (Array.isArray(sbCultivars) && sbCultivars.length > 0) {
             const cvMap = new Map<string, any>();
             for (const cv of ov.cultivars || []) cvMap.set(cv.cultivar_id, cv);
+            const sbCvIds = new Set<string>();
             for (const rcv of sbCultivars) {
-              if (rcv?.cultivar_id) cvMap.set(rcv.cultivar_id, { ...(cvMap.get(rcv.cultivar_id) || {}), ...rcv });
+              if (rcv?.cultivar_id) {
+                sbCvIds.add(rcv.cultivar_id);
+                cvMap.set(rcv.cultivar_id, { ...(cvMap.get(rcv.cultivar_id) || {}), ...rcv });
+              }
+            }
+            // 로컬 캐시(localStorage)에만 등록되어 있던 신규 품종이 있으면 즉시 Supabase 클라우드 DB에 자동 업로드하여 원격 사용자에게도 보이도록 처리
+            for (const lcv of ov.cultivars || []) {
+              if (lcv?.cultivar_id && !sbCvIds.has(lcv.cultivar_id)) {
+                sbUpsert(
+                  'cultivar',
+                  {
+                    cultivar_id: lcv.cultivar_id,
+                    crop_id: lcv.crop_id || 'CRP-CABBAGE',
+                    cultivar_name: lcv.cultivar_name || lcv.cultivar_id,
+                    maturity_type: lcv.maturity_type || '중생종',
+                    avg_growth_days: Number(lcv.avg_growth_days) || 85,
+                    characteristics: lcv.characteristics || '',
+                    min_temp: Number(lcv.min_temp ?? 5),
+                    max_temp: Number(lcv.max_temp ?? 25),
+                    opt_temp: String(lcv.opt_temp || '15~20'),
+                    planting_type: lcv.planting_type === '모종' ? '모종' : '씨',
+                    germination_temp: lcv.planting_type === '모종' ? '' : String(lcv.germination_temp || ''),
+                    is_active: 1,
+                  },
+                  'cultivar_id'
+                ).catch(() => {});
+              }
             }
             ov.cultivars = Array.from(cvMap.values());
+          }
+          if (Array.isArray(sbSystems) && sbSystems.length > 0) {
+            const sMap = new Map<string, any>();
+            for (const s of ov.systems || []) {
+              if (s?.system_id) sMap.set(s.system_id, s);
+            }
+            for (const rs of sbSystems) {
+              if (rs?.system_id) sMap.set(rs.system_id, { ...(sMap.get(rs.system_id) || {}), ...rs });
+            }
+            ov.systems = Array.from(sMap.values());
+          }
+          if (Array.isArray(sbGrowthTypes) && sbGrowthTypes.length > 0) {
+            ov.growthTypeCodes = sbGrowthTypes;
+          }
+          if (Array.isArray(sbGrowthCodes) && sbGrowthCodes.length > 0) {
+            ov.growthProcessCodes = sbGrowthCodes;
           }
           ensureCompleteCropsAndCultivars(ov);
           if (Array.isArray(sbCultStageCodes) && sbCultStageCodes.length > 0) {
@@ -1286,15 +1404,29 @@ if (typeof window !== 'undefined') {
       const idx = list.findIndex((g) => g.group_id === body.group_id);
       const item = {
         ...(idx >= 0 ? list[idx] : {}),
-        group_id: body.group_id,
-        group_name: body.group_name,
-        description: body.description || '',
+        group_id: String(body.group_id || '').trim(),
+        group_name: String(body.group_name || '').trim(),
+        description: String(body.description || '').trim(),
+        icon_name: String(body.icon_name || (idx >= 0 ? list[idx]?.icon_name : '') || 'Sprout').trim(),
         sort_order: Number(body.sort_order) || list.length + 1,
+        is_active: 1,
       };
       if (idx >= 0) list[idx] = item;
       else list.push(item);
       ov.groups = list;
       persistOverview(ov);
+      await sbUpsert(
+        'crop_group',
+        {
+          group_id: item.group_id,
+          group_name: item.group_name,
+          description: item.description,
+          icon_name: item.icon_name,
+          sort_order: item.sort_order,
+          is_active: 1,
+        },
+        'group_id'
+      ).catch(() => {});
       return jsonResponse({ ok: true });
     }
 
@@ -1303,6 +1435,9 @@ if (typeof window !== 'undefined') {
       const ov = (snap.overview = snap.overview || {});
       ov.groups = (ov.groups || []).filter((g: any) => g.group_id !== group_id);
       persistOverview(ov);
+      if (group_id) {
+        await sbDelete('crop_group', `group_id=eq.${encodeURIComponent(String(group_id))}`).catch(() => {});
+      }
       return jsonResponse({ ok: true });
     }
 
@@ -1312,20 +1447,44 @@ if (typeof window !== 'undefined') {
       const list: any[] = Array.isArray(ov.crops) ? [...ov.crops] : [];
       const groupObj = (ov.groups || []).find((g: any) => g.group_id === body.group_id);
       const idx = list.findIndex((c) => c.crop_id === body.crop_id);
+      const normalizedPlantingType = body.planting_type === '모종' ? '모종' : '씨';
+      const normalizedMinTemp = body.min_temp !== undefined && body.min_temp !== '' ? Number(body.min_temp) : 10;
+      const normalizedMaxTemp = body.max_temp !== undefined && body.max_temp !== '' ? Number(body.max_temp) : 32;
+      const normalizedOptTemp = String(body.opt_temp ?? '18~25').trim();
+      const normalizedGermTemp =
+        normalizedPlantingType === '모종' ? '' : String(body.germination_temp ?? '').trim();
       const item = {
         ...(idx >= 0 ? list[idx] : {}),
         ...body,
         group_name: body.group_name || groupObj?.group_name || '',
-        min_temp: body.min_temp !== undefined && body.min_temp !== '' ? Number(body.min_temp) : 10,
-        max_temp: body.max_temp !== undefined && body.max_temp !== '' ? Number(body.max_temp) : 32,
-        opt_temp: String(body.opt_temp ?? '18~25').trim(),
-        planting_type: body.planting_type === '모종' ? '모종' : '씨',
-        germination_temp: body.planting_type === '모종' ? '' : String(body.germination_temp ?? '').trim(),
+        min_temp: normalizedMinTemp,
+        max_temp: normalizedMaxTemp,
+        opt_temp: normalizedOptTemp,
+        planting_type: normalizedPlantingType,
+        germination_temp: normalizedGermTemp,
+        is_active: 1,
       };
       if (idx >= 0) list[idx] = item;
       else list.push(item);
       ov.crops = list;
       persistOverview(ov);
+      await sbUpsert(
+        'crop',
+        {
+          crop_id: String(item.crop_id || '').trim(),
+          group_id: String(item.group_id || 'GRP-LEAF').trim(),
+          crop_name: String(item.crop_name || '').trim(),
+          scientific_name: String(item.scientific_name || '').trim(),
+          description: String(item.description || '').trim(),
+          min_temp: normalizedMinTemp,
+          max_temp: normalizedMaxTemp,
+          opt_temp: normalizedOptTemp,
+          planting_type: normalizedPlantingType,
+          germination_temp: normalizedGermTemp,
+          is_active: 1,
+        },
+        'crop_id'
+      ).catch(() => {});
       return jsonResponse({ ok: true });
     }
 
@@ -1334,6 +1493,9 @@ if (typeof window !== 'undefined') {
       const ov = (snap.overview = snap.overview || {});
       ov.crops = (ov.crops || []).filter((c: any) => c.crop_id !== crop_id);
       persistOverview(ov);
+      if (crop_id) {
+        await sbDelete('crop', `crop_id=eq.${encodeURIComponent(String(crop_id))}`).catch(() => {});
+      }
       return jsonResponse({ ok: true });
     }
 
@@ -1343,16 +1505,52 @@ if (typeof window !== 'undefined') {
       const list: any[] = Array.isArray(ov.cultivars) ? [...ov.cultivars] : [];
       const cropObj = (ov.crops || []).find((c: any) => c.crop_id === body.crop_id);
       const idx = list.findIndex((cv) => cv.cultivar_id === body.cultivar_id);
+      const normalizedPlantingType = body.planting_type === '모종' ? '모종' : '씨';
+      const normalizedMinTemp =
+        body.min_temp !== undefined && body.min_temp !== ''
+          ? Number(body.min_temp)
+          : Number(cropObj?.min_temp ?? 5);
+      const normalizedMaxTemp =
+        body.max_temp !== undefined && body.max_temp !== ''
+          ? Number(body.max_temp)
+          : Number(cropObj?.max_temp ?? 25);
+      const normalizedOptTemp = String(body.opt_temp || cropObj?.opt_temp || '15~20').trim();
+      const normalizedGermTemp =
+        normalizedPlantingType === '모종' ? '' : String(body.germination_temp ?? '').trim();
       const item = {
         ...(idx >= 0 ? list[idx] : {}),
         ...body,
         crop_name: body.crop_name || cropObj?.crop_name || '',
         group_id: body.group_id || cropObj?.group_id || '',
+        min_temp: normalizedMinTemp,
+        max_temp: normalizedMaxTemp,
+        opt_temp: normalizedOptTemp,
+        planting_type: normalizedPlantingType,
+        germination_temp: normalizedGermTemp,
+        is_active: 1,
       };
       if (idx >= 0) list[idx] = item;
       else list.push(item);
       ov.cultivars = list;
       persistOverview(ov);
+      await sbUpsert(
+        'cultivar',
+        {
+          cultivar_id: String(item.cultivar_id || '').trim(),
+          crop_id: String(item.crop_id || 'CRP-CABBAGE').trim(),
+          cultivar_name: String(item.cultivar_name || '').trim(),
+          maturity_type: String(item.maturity_type || '중생종').trim(),
+          avg_growth_days: Number(item.avg_growth_days) || 85,
+          characteristics: String(item.characteristics || '').trim(),
+          min_temp: normalizedMinTemp,
+          max_temp: normalizedMaxTemp,
+          opt_temp: normalizedOptTemp,
+          planting_type: normalizedPlantingType,
+          germination_temp: normalizedGermTemp,
+          is_active: 1,
+        },
+        'cultivar_id'
+      ).catch(() => {});
       return jsonResponse({ ok: true });
     }
 
@@ -1361,6 +1559,9 @@ if (typeof window !== 'undefined') {
       const ov = (snap.overview = snap.overview || {});
       ov.cultivars = (ov.cultivars || []).filter((cv: any) => cv.cultivar_id !== cultivar_id);
       persistOverview(ov);
+      if (cultivar_id) {
+        await sbDelete('cultivar', `cultivar_id=eq.${encodeURIComponent(String(cultivar_id))}`).catch(() => {});
+      }
       return jsonResponse({ ok: true });
     }
 
@@ -1369,10 +1570,33 @@ if (typeof window !== 'undefined') {
       const ov = (snap.overview = snap.overview || {});
       const list: any[] = Array.isArray(ov.systems) ? [...ov.systems] : [];
       const idx = list.findIndex((s) => s.system_id === body.system_id);
-      if (idx >= 0) list[idx] = { ...list[idx], ...body };
-      else list.push(body);
+      const sysItem = { ...(idx >= 0 ? list[idx] : {}), ...body };
+      if (idx >= 0) list[idx] = sysItem;
+      else list.push(sysItem);
       ov.systems = list;
       persistOverview(ov);
+      await sbUpsert(
+        'cropping_system',
+        {
+          system_id: String(sysItem.system_id || '').trim(),
+          crop_id: String(sysItem.crop_id || 'CRP-CABBAGE').trim(),
+          system_name: String(sysItem.system_name || '노지 재배').trim(),
+          cultivation_method: String(sysItem.cultivation_method || 'OPEN_FIELD').trim(),
+          sowing_months: String(sysItem.sowing_months || '3월').trim(),
+          harvest_months: String(sysItem.harvest_months || '7월').trim(),
+          is_overwintering: sysItem.is_overwintering ? 1 : 0,
+          base_temp_tb: Number(sysItem.base_temp_tb ?? 5),
+          required_gdd: Number(sysItem.required_gdd ?? 800),
+          required_raw_gdd: Number(sysItem.required_raw_gdd ?? 1200),
+          opt_temp_min: Number(sysItem.opt_temp_min ?? 15),
+          opt_temp_max: Number(sysItem.opt_temp_max ?? 22),
+          limit_temp_min: Number(sysItem.limit_temp_min ?? 5),
+          limit_temp_max: Number(sysItem.limit_temp_max ?? 26),
+          damage_temp_low: Number(sysItem.damage_temp_low ?? 2),
+          damage_temp_high: Number(sysItem.damage_temp_high ?? 29),
+        },
+        'system_id'
+      ).catch(() => {});
       return jsonResponse({ ok: true });
     }
 
@@ -1381,6 +1605,9 @@ if (typeof window !== 'undefined') {
       const ov = (snap.overview = snap.overview || {});
       ov.systems = (ov.systems || []).filter((s: any) => s.system_id !== system_id);
       persistOverview(ov);
+      if (system_id) {
+        await sbDelete('cropping_system', `system_id=eq.${encodeURIComponent(String(system_id))}`).catch(() => {});
+      }
       return jsonResponse({ ok: true });
     }
 
@@ -1398,6 +1625,18 @@ if (typeof window !== 'undefined') {
       else list.push(item);
       ov.growthTypeCodes = list;
       persistOverview(ov);
+      await sbUpsert(
+        'growth_type_code',
+        {
+          type_code: String(item.type_code || '').trim(),
+          type_name: String(item.type_name || '').trim(),
+          stage_color: String(item.stage_color || '#22a559').trim(),
+          icon_type: String(item.icon_type || 'leaf').trim(),
+          description: String(item.description || '').trim(),
+          sort_order: Number(item.sort_order) || 1,
+        },
+        'type_code'
+      ).catch(() => {});
       return jsonResponse({ ok: true });
     }
 
@@ -1406,6 +1645,9 @@ if (typeof window !== 'undefined') {
       const ov = (snap.overview = snap.overview || {});
       ov.growthTypeCodes = (ov.growthTypeCodes || []).filter((gt: any) => gt.type_code !== type_code);
       persistOverview(ov);
+      if (type_code) {
+        await sbDelete('growth_type_code', `type_code=eq.${encodeURIComponent(String(type_code))}`).catch(() => {});
+      }
       return jsonResponse({ ok: true });
     }
 
@@ -1595,6 +1837,17 @@ if (typeof window !== 'undefined') {
       else list.push(item);
       ov.growthProcessCodes = list;
       persistOverview(ov);
+      await sbUpsert(
+        'growth_process_code',
+        {
+          process_code: String(item.process_code || '').trim(),
+          process_name: String(item.process_name || '').trim(),
+          process_type: String(item.process_type || 'WORK').trim(),
+          description: String(item.description || '').trim(),
+          sort_order: Number(item.sort_order) || 1,
+        },
+        'process_code'
+      ).catch(() => {});
       return jsonResponse({ ok: true });
     }
 
@@ -1603,6 +1856,12 @@ if (typeof window !== 'undefined') {
       const ov = (snap.overview = snap.overview || {});
       ov.growthProcessCodes = (ov.growthProcessCodes || []).filter((gc: any) => gc.process_code !== process_code);
       persistOverview(ov);
+      if (process_code) {
+        await sbDelete(
+          'growth_process_code',
+          `process_code=eq.${encodeURIComponent(String(process_code))}`
+        ).catch(() => {});
+      }
       return jsonResponse({ ok: true });
     }
 
@@ -4153,7 +4412,73 @@ if (typeof window !== 'undefined') {
       return jsonResponse(baseProv);
     }
     if (p === '/api/ templates' || p === '/api/templates') {
-      return jsonResponse(snap.templates || { items: [] });
+      const tplContainer = (snap.templates = snap.templates || { items: [] });
+      let list: any[] = Array.isArray(tplContainer.items) ? [...tplContainer.items] : [];
+      if (method === 'POST') {
+        const body = parseBody(init);
+        const tplRow = {
+          template_id: String(body.template_id || '').trim(),
+          group_id: String(body.group_id || '').trim(),
+          crop_id: String(body.crop_id || 'CRP-CABBAGE').trim(),
+          cultivar_id: String(body.cultivar_id || '').trim(),
+          system_id: String(body.system_id || 'SYS-CAB-AUT').trim(),
+          bjd_code: String(body.bjd_code || '4313010700').trim(),
+          sido: String(body.sido || '충청북도').trim(),
+          sigungu: String(body.sigungu || '충주시').trim(),
+          eupmyeondong: String(body.eupmyeondong || '단월동').trim(),
+          step_order: Number(body.step_order) || 1,
+          item_type: String(body.item_type || 'WORK').trim(),
+          item_category: String(body.item_category || 'MAJOR').trim(),
+          item_code: String(body.item_code || 'PRC-01').trim(),
+          item_name: String(body.item_name || '').trim(),
+          target_gdd_ratio: Number(body.target_gdd_ratio) || 0,
+          target_pgdd: Number(body.target_pgdd) || 0,
+          days_from_start: Number(body.days_from_start) || 0,
+          tolerance_days: Number(body.tolerance_days) || 3,
+          guide_criteria: String(body.guide_criteria || '').trim(),
+          climate_countermeasure: String(body.climate_countermeasure || '').trim(),
+        };
+        const idx = list.findIndex((t) => t.template_id === tplRow.template_id);
+        if (idx >= 0) list[idx] = { ...list[idx], ...tplRow };
+        else list.push(tplRow);
+        tplContainer.items = list;
+        await sbUpsert('standard_template', tplRow, 'template_id').catch(() => {});
+        return jsonResponse({ ok: true, item: tplRow });
+      }
+      try {
+        const sbTpls = await sbSelect(
+          'standard_template',
+          'select=*&order=system_id.asc,cultivar_id.asc,step_order.asc'
+        );
+        if (Array.isArray(sbTpls) && sbTpls.length > 0) {
+          const tMap = new Map<string, any>();
+          for (const t of list) {
+            if (t?.template_id) tMap.set(t.template_id, t);
+          }
+          for (const rt of sbTpls) {
+            if (rt?.template_id) tMap.set(rt.template_id, { ...(tMap.get(rt.template_id) || {}), ...rt });
+          }
+          list = Array.from(tMap.values());
+          tplContainer.items = list;
+        }
+      } catch {
+        // ignore network errors
+      }
+      return jsonResponse({ items: list });
+    }
+    if (p === '/api/templates/delete' && method === 'POST') {
+      const { template_id } = parseBody(init);
+      const tplContainer = (snap.templates = snap.templates || { items: [] });
+      if (Array.isArray(tplContainer.items)) {
+        tplContainer.items = tplContainer.items.filter((t: any) => t.template_id !== template_id);
+      }
+      if (template_id) {
+        await sbDelete(
+          'standard_template',
+          `template_id=eq.${encodeURIComponent(String(template_id))}`
+        ).catch(() => {});
+      }
+      return jsonResponse({ ok: true });
     }
     if (p === '/api/histories') {
       return jsonResponse(snap.histories || { requests: [], logs: [] });
@@ -4539,7 +4864,99 @@ if (typeof window !== 'undefined') {
       });
     }
     if (p === '/api/crop-growth-process-plans') {
-      return jsonResponse(snap.cropGrowthPlans || { items: [] });
+      const cgpContainer = (snap.cropGrowthPlans = snap.cropGrowthPlans || { items: [], allMaterials: [] });
+      let list: any[] = Array.isArray(cgpContainer.items) ? [...cgpContainer.items] : [];
+      if (method === 'POST') {
+        const b = parseBody(init);
+        const planId = String(b.plan_id || '').trim();
+        const cleanedProcessName = String(b.process_name || '').split('(')[0].trim();
+        const materialsArr = Array.isArray(b.required_materials)
+          ? b.required_materials
+          : (() => {
+              try {
+                return JSON.parse(b.required_materials_json || '[]');
+              } catch {
+                return [];
+              }
+            })();
+        const rowData = {
+          plan_id: planId,
+          group_id: String(b.group_id || '').trim(),
+          group_name: String(b.group_name || '').trim(),
+          crop_id: String(b.crop_id || '').trim(),
+          crop_name: String(b.crop_name || '').trim(),
+          cultivar_id: String(b.cultivar_id || '').trim(),
+          cultivar_name: String(b.cultivar_name || '').trim(),
+          template_id: String(b.template_id || '').trim(),
+          process_code: String(b.process_code || 'PRC-01').trim(),
+          process_name: cleanedProcessName,
+          process_type: String(b.process_type || 'STG-GROWTH').trim(),
+          step_order: Number(b.step_order) || 1,
+          target_pgdd: Number(b.target_pgdd) || 0,
+          start_date: String(b.start_date || '').trim(),
+          end_date: String(b.end_date || '').trim(),
+          work_content: String(b.work_content || '').slice(0, 1000),
+          required_materials_json: JSON.stringify(materialsArr),
+          usage_tip: String(b.usage_tip || '').slice(0, 1000),
+          updated_at: getKstNowStr(),
+        };
+        const idx = list.findIndex((it) => it.plan_id === planId);
+        const fullItem = { ...rowData, required_materials: materialsArr };
+        if (idx >= 0) list[idx] = { ...list[idx], ...fullItem };
+        else list.push(fullItem);
+        cgpContainer.items = list;
+        await sbUpsert('crop_growth_process_plan', rowData, 'plan_id').catch(() => {});
+        return jsonResponse({ ok: true, item: fullItem });
+      }
+      try {
+        const sbPlans = await sbSelect(
+          'crop_growth_process_plan',
+          'select=*&order=group_id.asc,crop_id.asc,cultivar_id.asc,step_order.asc'
+        );
+        if (Array.isArray(sbPlans) && sbPlans.length > 0) {
+          const pMap = new Map<string, any>();
+          for (const it of list) {
+            if (it?.plan_id) pMap.set(it.plan_id, it);
+          }
+          for (const rp of sbPlans) {
+            if (!rp?.plan_id) continue;
+            let parsedMaterials: any[] = [];
+            try {
+              parsedMaterials = JSON.parse(rp.required_materials_json || '[]');
+            } catch {
+              parsedMaterials = [];
+            }
+            pMap.set(rp.plan_id, {
+              ...(pMap.get(rp.plan_id) || {}),
+              ...rp,
+              required_materials: parsedMaterials,
+            });
+          }
+          list = Array.from(pMap.values());
+          cgpContainer.items = list;
+        }
+      } catch {
+        // ignore network errors
+      }
+      return jsonResponse({
+        ...cgpContainer,
+        items: list,
+        totalCount: list.length,
+      });
+    }
+    if (p === '/api/crop-growth-process-plans/delete' && method === 'POST') {
+      const { plan_id } = parseBody(init);
+      const cgpContainer = (snap.cropGrowthPlans = snap.cropGrowthPlans || { items: [] });
+      if (Array.isArray(cgpContainer.items)) {
+        cgpContainer.items = cgpContainer.items.filter((it: any) => it.plan_id !== plan_id);
+      }
+      if (plan_id) {
+        await sbDelete(
+          'crop_growth_process_plan',
+          `plan_id=eq.${encodeURIComponent(String(plan_id))}`
+        ).catch(() => {});
+      }
+      return jsonResponse({ ok: true });
     }
     if (p === '/api/agro-recommendation-module') {
       return jsonResponse(snap.agroRecModule || {});

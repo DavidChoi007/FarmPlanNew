@@ -2919,6 +2919,7 @@ function ensureAdditionalLeafCrops() {
   insertCultivarIgnore.run('CV-BRM3', 'CRP-CABBAGE', '불암3호', '중생종', 77, '결구력이 우수하고 재배 안정성이 뛰어난 가을배추 표준 품종');
   insertCultivarIgnore.run('CV-BRMP', 'CRP-CABBAGE', '불암플러스', '중만생종', 80, '구형과 결구 충실도가 강화된 가을 김장배추 품종');
   insertCultivarIgnore.run('CV-HPRG', 'CRP-CABBAGE', '휘파람골드', '중생종', 78, '뿌리혹병 내병성 및 고소한 맛이 우수한 가을배추 품종');
+  insertCultivarIgnore.run('CV-HWANGGEUM', 'CRP-CABBAGE', '황금배추(원교20044호)', '중생종', 78, '속잎이 노란 황금빛을 띠고 베타카로틴·루테인 함량과 고소한 맛·결구력이 우수한 기능성 가을배추 품종 (원교20044호)');
   insertCultivarIgnore.run('CV-CMGA', 'CRP-CABBAGE', '청명가을', '중생종', 76, '가을 직파 및 정식 겸용 내병성 배추 품종');
   insertCultivarIgnore.run('CV-CHUNGWANG', 'CRP-CABBAGE', '춘광', '조생종', 65, '봄재배 및 터널재배용 내추대성 배추 품종');
   insertCultivarIgnore.run('CV-SPR-CG', 'CRP-SPR-CABBAGE', '춘광', '조생종', 65, '저온기 추대에 강하고 결구가 빠른 봄배추 대표 품종');

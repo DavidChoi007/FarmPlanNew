@@ -1371,8 +1371,81 @@ const server = http.createServer(async (req, res) => {
       return;
     }
 
-    // 1. 통합 대시보드 및 인트로 요약 API
+    // 1. 통합 대시보드 및 인트로 요약 API (Supabase 클라우드 DB의 신규 작물·품종·작물군 실시간 양방향 동기화 반영)
     if (pathname === '/api/overview' && req.method === 'GET') {
+      try {
+        const [sbGroups, sbCrops, sbCultivars] = await Promise.all([
+          supabaseRestSelect('crop_group', 'select=*&order=sort_order.asc'),
+          supabaseRestSelect('crop', 'select=*'),
+          supabaseRestSelect('cultivar', 'select=*'),
+        ]);
+        if (Array.isArray(sbGroups) && sbGroups.length > 0) {
+          const insGrp = db.prepare(`
+            INSERT OR REPLACE INTO crop_group (group_id, group_name, description, icon_name, sort_order)
+            VALUES (?, ?, ?, ?, ?)
+          `);
+          for (const g of sbGroups) {
+            if (!g?.group_id) continue;
+            insGrp.run(
+              g.group_id,
+              g.group_name || g.group_id,
+              g.description || '',
+              g.icon_name || 'Sprout',
+              Number(g.sort_order) || 1
+            );
+          }
+        }
+        if (Array.isArray(sbCrops) && sbCrops.length > 0) {
+          const insCrop = db.prepare(`
+            INSERT OR REPLACE INTO crop (
+              crop_id, group_id, crop_name, scientific_name, description,
+              min_temp, max_temp, opt_temp, planting_type, germination_temp
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          `);
+          for (const c of sbCrops) {
+            if (!c?.crop_id) continue;
+            insCrop.run(
+              c.crop_id,
+              c.group_id || 'GRP-LEAF',
+              c.crop_name || c.crop_id,
+              c.scientific_name || '',
+              c.description || '',
+              Number(c.min_temp ?? 5),
+              Number(c.max_temp ?? 25),
+              String(c.opt_temp || '15~20'),
+              c.planting_type === '모종' ? '모종' : '씨',
+              c.planting_type === '모종' ? '' : String(c.germination_temp || '')
+            );
+          }
+        }
+        if (Array.isArray(sbCultivars) && sbCultivars.length > 0) {
+          const insCv = db.prepare(`
+            INSERT OR REPLACE INTO cultivar (
+              cultivar_id, crop_id, cultivar_name, maturity_type, avg_growth_days, characteristics,
+              min_temp, max_temp, opt_temp, planting_type, germination_temp
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          `);
+          for (const cv of sbCultivars) {
+            if (!cv?.cultivar_id) continue;
+            insCv.run(
+              cv.cultivar_id,
+              cv.crop_id || 'CRP-CABBAGE',
+              cv.cultivar_name || cv.cultivar_id,
+              cv.maturity_type || '중생종',
+              Number(cv.avg_growth_days) || 85,
+              cv.characteristics || '',
+              Number(cv.min_temp ?? 5),
+              Number(cv.max_temp ?? 25),
+              String(cv.opt_temp || '15~20'),
+              cv.planting_type === '모종' ? '모종' : '씨',
+              cv.planting_type === '모종' ? '' : String(cv.germination_temp || '')
+            );
+          }
+        }
+      } catch {
+        // ignore Supabase fetch errors and fall back to local SQLite
+      }
+
       const groups = db.prepare('SELECT * FROM crop_group ORDER BY sort_order ASC').all();
       const crops = db.prepare('SELECT * FROM crop').all();
       const cultivars = db.prepare('SELECT * FROM cultivar').all();
