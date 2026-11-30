@@ -8511,284 +8511,190 @@ export default function UserIntroPage() {
                 </div>
 
                 {/* 2. 히어로 메인 카피 & 서브 카피 */}
-                <div className="relative z-10 px-5 pt-5 pb-5">
+                <div className="relative z-10 px-5 pt-5 pb-4">
                   <h1 className="text-[26px] min-[390px]:text-[28.5px] font-black text-[#111111] leading-[1.28] tracking-[-0.035em] break-keep">
                     <span className="block">작물별 맞춤 재배관리로</span>
                     <span className="block mt-0.5">더 쉽고, 더 정확한 농사</span>
                   </h1>
                   <p className="mt-3.5 text-[14px] min-[390px]:text-[15px] font-medium text-[#374151] leading-[1.48] tracking-[-0.02em] break-keep">
-                    <span className="block">파종부터 수확까지, 농작업 일정과</span>
-                    <span className="block">농자재 추천, 병해충 진단까지 한 번에!</span>
+                    <span className="block">작물과 재배지역에 맞춘 농작업 일정부터</span>
+                    <span className="block">시비·병해충 관리, 농자재 추천·구매까지 한 번에!</span>
                   </p>
                 </div>
 
-                {/* 3. 3열 핵심 기능 카드 컨테이너 + 페이지네이션 인디케이터 도트 */}
-                <div className="relative z-20 mx-2.5 rounded-[26px] bg-white pt-2.5 px-2 pb-2 shadow-[0_-6px_24px_rgba(0,0,0,0.03)]">
-                  <div className="grid grid-cols-3 gap-2">
-                    {/* 카드 1: 맞춤 재배일정 (링크 제거) */}
-                    <div className="rounded-[18px] bg-[#EFF5F1] px-1.5 py-4 flex flex-col items-center text-center">
-                      <div className="w-11 h-11 flex items-center justify-center">
-                        <svg viewBox="0 0 40 40" className="w-10 h-10" fill="none">
-                          <rect
-                            x="6.5"
-                            y="8.5"
-                            width="27"
-                            height="25"
-                            rx="4.5"
-                            stroke="#0E712F"
-                            strokeWidth="2.5"
-                          />
-                          <path
-                            d="M13 5.5V10.5M27 5.5V10.5M6.5 15.5H33.5"
-                            stroke="#0E712F"
-                            strokeWidth="2.5"
-                            strokeLinecap="round"
-                          />
-                          <circle cx="15" cy="21.5" r="1.6" fill="#0E712F" />
-                          <circle cx="25" cy="21.5" r="1.6" fill="#0E712F" />
-                          <circle cx="15" cy="27.5" r="1.6" fill="#0E712F" />
-                          <circle cx="20" cy="27.5" r="1.6" fill="#0E712F" />
-                        </svg>
-                      </div>
-                      <div className="mt-2 text-[14.5px] min-[390px]:text-[15.5px] font-black text-[#111827] tracking-[-0.03em] whitespace-nowrap">
-                        맞춤 재배일정
-                      </div>
-                      <div className="mt-1.5 text-[10.5px] min-[390px]:text-[11.5px] font-medium text-[#4B5563] leading-[1.36] tracking-[-0.02em] break-keep">
-                        <span className="block">작물·지역·시작일에 따라</span>
-                        <span className="block">농작업 일정 제공</span>
-                      </div>
-                    </div>
-
-                    {/* 카드 2: 병해충 진단 (링크 제거) */}
-                    <div className="rounded-[18px] bg-[#EFF5F1] px-1.5 py-4 flex flex-col items-center text-center">
-                      <div className="w-11 h-11 flex items-center justify-center">
-                        <svg viewBox="0 0 40 40" className="w-10 h-10" fill="none">
-                          {/* 나뭇잎 + 돋보기 결합 아이콘 */}
-                          <path
-                            d="M28.5 8.5C19.5 8.2 13 13.8 13 21.5C13 25.8 16.2 29 20.5 29C28.2 29 33 22.5 31.5 11.5L28.5 8.5Z"
-                            stroke="#0E712F"
-                            strokeWidth="2.5"
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                          />
-                          <path
-                            d="M25.5 14.5L10.5 29.5"
-                            stroke="#0E712F"
-                            strokeWidth="2.5"
-                            strokeLinecap="round"
-                          />
-                          <path
-                            d="M26.5 26.5L32.5 32.5"
-                            stroke="#0E712F"
-                            strokeWidth="2.8"
-                            strokeLinecap="round"
-                          />
-                        </svg>
-                      </div>
-                      <div className="mt-2 text-[14.5px] min-[390px]:text-[15.5px] font-black text-[#111827] tracking-[-0.03em] whitespace-nowrap">
-                        병해충 진단
-                      </div>
-                      <div className="mt-1.5 text-[10.5px] min-[390px]:text-[11.5px] font-medium text-[#4B5563] leading-[1.36] tracking-[-0.02em] break-keep">
-                        <span className="block">사진으로 확인하고</span>
-                        <span className="block">관리 방법 안내</span>
-                      </div>
-                    </div>
-
-                    {/* 카드 3: 농자재 추천·구매 (링크 제거) */}
-                    <div className="rounded-[18px] bg-[#EFF5F1] px-1.5 py-4 flex flex-col items-center text-center">
-                      <div className="w-11 h-11 flex items-center justify-center">
-                        <svg viewBox="0 0 40 40" className="w-10 h-10" fill="none">
-                          <path
-                            d="M6.5 8.5H11L14.2 24.5H29.5L32.5 13H12.2"
-                            stroke="#0E712F"
-                            strokeWidth="2.5"
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                          />
-                          <circle cx="16" cy="31" r="2.3" stroke="#0E712F" strokeWidth="2.3" />
-                          <circle cx="27.5" cy="31" r="2.3" stroke="#0E712F" strokeWidth="2.3" />
-                        </svg>
-                      </div>
-                      <div className="mt-2 text-[14.5px] min-[390px]:text-[15.5px] font-black text-[#111827] tracking-[-0.03em] whitespace-nowrap">
-                        농자재 추천·구매
-                      </div>
-                      <div className="mt-1.5 text-[10.5px] min-[390px]:text-[11.5px] font-medium text-[#4B5563] leading-[1.36] tracking-[-0.02em] break-keep">
-                        <span className="block">작업시기에 맞는</span>
-                        <span className="block">비료·농약·자재 추천</span>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* 하단 캐러셀 페이지네이션 도트 (● ○ ○) */}
-                  <div className="mt-3.5 flex items-center justify-center gap-2" aria-hidden="true">
-                    <span className="w-2.5 h-2.5 rounded-full bg-[#0E712F]" />
-                    <span className="w-2.5 h-2.5 rounded-full bg-[#CBD5E1]" />
-                    <span className="w-2.5 h-2.5 rounded-full bg-[#CBD5E1]" />
-                  </div>
-                </div>
-
-                {/* 4. 메인 액션 풀와이드 캡슐 버튼 (로그인 상태: 재배일정 관리 > / 비로그인 상태: 지금 무료로 시작하기 > + 로그인) */}
-                <div className="px-4 mt-3 space-y-2.5">
+                {/* 3. 메인 대표 배너 카드: 재배관리 (나의 재배작물과 일정을 관리하세요.) */}
+                <div className="relative z-20 px-4 pt-1">
                   <button
                     type="button"
                     onClick={() => {
-                      if (loggedInUser.isLoggedIn) {
-                        setActiveMenu('재배일정 확인');
-                        setMobileScheduleStep('list');
-                      } else {
-                        setActiveMenu('재배일정 요청');
-                      }
+                      setActiveMenu('재배일정 확인');
+                      setMobileScheduleStep('list');
                     }}
-                    className="w-full h-[52px] min-[390px]:h-[54px] rounded-full bg-[#0E712F] hover:bg-[#0B5D26] active:scale-[0.99] text-white font-bold text-[17.5px] min-[390px]:text-[18.5px] tracking-[-0.02em] flex items-center justify-center gap-1.5 shadow-[0_4px_14px_rgba(14,113,47,0.24)] transition cursor-pointer"
+                    className="w-full rounded-[24px] bg-[#0E712F] hover:bg-[#0B5D26] active:scale-[0.99] px-5 py-5 min-[390px]:py-5.5 flex items-center justify-between text-left shadow-[0_6px_20px_rgba(14,113,47,0.22)] transition cursor-pointer"
                   >
-                    <span>{loggedInUser.isLoggedIn ? '재배일정 관리' : '지금 무료로 시작하기'}</span>
-                    <ChevronRight className="w-5 h-5 stroke-[2.5] -mr-1" />
-                  </button>
+                    <div className="flex items-center min-w-0">
+                      {/* 좌측 화이트 새싹 아이콘 */}
+                      <div className="w-[54px] min-[390px]:w-[60px] flex items-center justify-center shrink-0">
+                        <svg viewBox="0 0 44 44" className="w-11 h-11 min-[390px]:w-12 min-[390px]:h-12" fill="none">
+                          {/* 줄기 */}
+                          <path
+                            d="M22 36V19"
+                            stroke="#FFFFFF"
+                            strokeWidth="3.2"
+                            strokeLinecap="round"
+                          />
+                          {/* 왼쪽 잎 */}
+                          <path
+                            d="M22 25.5C13.2 25.5 7.5 19.8 7.5 13.5C15.2 13.5 22 18.2 22 25.5Z"
+                            stroke="#FFFFFF"
+                            strokeWidth="3.2"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                          />
+                          {/* 오른쪽 잎 */}
+                          <path
+                            d="M22 25.5C30.8 25.5 36.5 19.8 36.5 13.5C28.8 13.5 22 18.2 22 25.5Z"
+                            stroke="#FFFFFF"
+                            strokeWidth="3.2"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                          />
+                        </svg>
+                      </div>
 
-                  {!loggedInUser.isLoggedIn && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setAuthNoticeMsg(null);
-                        setShowGmailPicker(false);
-                        setAuthModalTab('LOGIN');
-                        setIsAuthModalOpen(true);
-                      }}
-                      className="w-full h-[50px] min-[390px]:h-[52px] rounded-full bg-white hover:bg-[#F4F9F5] active:scale-[0.99] text-[#0E712F] border-[1.5px] border-[#2E7D47] font-bold text-[17px] min-[390px]:text-[18px] tracking-[-0.02em] flex items-center justify-center transition cursor-pointer"
-                    >
-                      <span>로그인</span>
-                    </button>
-                  )}
+                      {/* 세로 구분선 */}
+                      <div className="w-[1.5px] h-12 bg-white/35 mx-3.5 min-[390px]:mx-4 shrink-0" />
+
+                      {/* 중앙 텍스트 영역 */}
+                      <div className="min-w-0">
+                        <div className="text-[24px] min-[390px]:text-[26px] font-black text-white tracking-[-0.03em] leading-[1.15]">
+                          재배관리
+                        </div>
+                        <div className="mt-1.5 text-[13.5px] min-[390px]:text-[14.5px] font-medium text-white/95 tracking-[-0.02em] truncate">
+                          나의 재배작물과 일정을 관리하세요.
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* 우측 화살표 */}
+                    <ChevronRight className="w-6 h-6 text-white stroke-[2.6] shrink-0 ml-2" />
+                  </button>
                 </div>
 
-                {/* 5. 영농 규모별 3분할 바 (텃밭·주말농장 | 소규모 농가 | 중·대규모 농가) */}
-                <div className="px-4 mt-3.5">
-                  <div className="rounded-[18px] bg-[#EFF5F1] py-3.5 px-1 grid grid-cols-3 items-center">
-                    {/* 텃밭·주말농장 */}
+                {/* 4. 하단 3열 핵심 퀵 액션 카드 (재배작물 추가 | 농자재 구매 | 영농일지) */}
+                <div className="relative z-20 px-4 mt-3.5">
+                  <div className="grid grid-cols-3 gap-2.5">
+                    {/* 카드 1: 재배작물 추가 */}
                     <button
                       type="button"
                       onClick={() => {
-                        setQuickAreaPyeong('50');
+                        setMobileReqStep(1);
                         setActiveMenu('재배일정 요청');
                       }}
-                      className="flex flex-col items-center justify-center text-center px-1 active:scale-[0.98] transition cursor-pointer"
+                      className="rounded-[20px] bg-[#EFF6F1] hover:bg-[#E4EFE8] active:scale-[0.98] px-2 py-4 min-[390px]:py-4.5 flex flex-col items-center text-center transition cursor-pointer"
                     >
-                      <svg viewBox="0 0 40 34" className="w-9 h-8" fill="none">
-                        {/* 중앙 인물 */}
-                        <circle cx="20" cy="10.5" r="4" stroke="#0E712F" strokeWidth="2" />
-                        <path
-                          d="M12.5 25C12.5 20.8 15.8 18 20 18C24.2 18 27.5 20.8 27.5 25"
-                          stroke="#0E712F"
-                          strokeWidth="2"
-                          strokeLinecap="round"
-                        />
-                        {/* 좌측 인물 */}
-                        <circle cx="11" cy="12.5" r="3" stroke="#0E712F" strokeWidth="1.8" />
-                        <path
-                          d="M5.5 23.5C5.5 20.3 7.8 18.2 11 18.2"
-                          stroke="#0E712F"
-                          strokeWidth="1.8"
-                          strokeLinecap="round"
-                        />
-                        {/* 우측 인물 */}
-                        <circle cx="29" cy="12.5" r="3" stroke="#0E712F" strokeWidth="1.8" />
-                        <path
-                          d="M34.5 23.5C34.5 20.3 32.2 18.2 29 18.2"
-                          stroke="#0E712F"
-                          strokeWidth="1.8"
-                          strokeLinecap="round"
-                        />
-                      </svg>
-                      <span className="mt-1.5 text-[12.5px] min-[390px]:text-[13.5px] font-bold text-[#1F2937] tracking-[-0.03em] whitespace-nowrap">
-                        텃밭·주말농장
-                      </span>
+                      <div className="w-11 h-11 flex items-center justify-center">
+                        <svg viewBox="0 0 40 40" className="w-10 h-10" fill="none">
+                          <circle
+                            cx="20"
+                            cy="20"
+                            r="13.5"
+                            stroke="#0E712F"
+                            strokeWidth="2.5"
+                          />
+                          <path
+                            d="M20 14V26M14 20H26"
+                            stroke="#0E712F"
+                            strokeWidth="2.6"
+                            strokeLinecap="round"
+                          />
+                        </svg>
+                      </div>
+                      <div className="mt-1.5 text-[15px] min-[390px]:text-[16px] font-black text-[#111827] tracking-[-0.03em] whitespace-nowrap">
+                        재배작물 추가
+                      </div>
+                      <div className="mt-1.5 text-[11.5px] min-[390px]:text-[12px] font-medium text-[#374151] leading-[1.38] tracking-[-0.02em] break-keep">
+                        <span className="block">새로운 작물의</span>
+                        <span className="block">재배일정 만들기</span>
+                      </div>
                     </button>
 
-                    {/* 소규모 농가 */}
+                    {/* 카드 2: 농자재 구매 */}
                     <button
                       type="button"
                       onClick={() => {
-                        setQuickAreaPyeong('300');
-                        setActiveMenu('재배일정 요청');
+                        setMobileAgroCategoryTab('FERTILIZER');
+                        setActiveMenu('농작물 구매');
                       }}
-                      className="flex flex-col items-center justify-center text-center px-1 border-x border-[#D5E2D9] active:scale-[0.98] transition cursor-pointer"
+                      className="rounded-[20px] bg-[#EFF6F1] hover:bg-[#E4EFE8] active:scale-[0.98] px-2 py-4 min-[390px]:py-4.5 flex flex-col items-center text-center transition cursor-pointer"
                     >
-                      <svg viewBox="0 0 40 34" className="w-9 h-8" fill="none">
-                        {/* 농부 밀짚모자 크라운 & 챙 */}
-                        <path
-                          d="M14.5 11C14.5 7.8 16.8 6 20 6C23.2 6 25.5 7.8 25.5 11"
-                          stroke="#0E712F"
-                          strokeWidth="2"
-                          strokeLinecap="round"
-                        />
-                        <path
-                          d="M10.5 11.5H29.5"
-                          stroke="#0E712F"
-                          strokeWidth="2.2"
-                          strokeLinecap="round"
-                        />
-                        {/* 얼굴 & 어깨 */}
-                        <path
-                          d="M16 12V14C16 16.2 17.8 18 20 18C22.2 18 24 16.2 24 14V12"
-                          stroke="#0E712F"
-                          strokeWidth="2"
-                          strokeLinecap="round"
-                        />
-                        <path
-                          d="M12 26C12 21.8 15.5 19.2 20 19.2C24.5 19.2 28 21.8 28 26"
-                          stroke="#0E712F"
-                          strokeWidth="2"
-                          strokeLinecap="round"
-                        />
-                      </svg>
-                      <span className="mt-1.5 text-[12.5px] min-[390px]:text-[13.5px] font-bold text-[#1F2937] tracking-[-0.03em] whitespace-nowrap">
-                        소규모 농가
-                      </span>
+                      <div className="w-11 h-11 flex items-center justify-center">
+                        <svg viewBox="0 0 40 40" className="w-10 h-10" fill="none">
+                          <path
+                            d="M7 9.5H11.5L14.5 23.5H28.8L31.8 13.5H12.8"
+                            stroke="#0E712F"
+                            strokeWidth="2.5"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                          />
+                          <circle cx="16.2" cy="29.5" r="2.2" stroke="#0E712F" strokeWidth="2.3" />
+                          <circle cx="27" cy="29.5" r="2.2" stroke="#0E712F" strokeWidth="2.3" />
+                        </svg>
+                      </div>
+                      <div className="mt-1.5 text-[15px] min-[390px]:text-[16px] font-black text-[#111827] tracking-[-0.03em] whitespace-nowrap">
+                        농자재 구매
+                      </div>
+                      <div className="mt-1.5 text-[11.5px] min-[390px]:text-[12px] font-medium text-[#374151] leading-[1.38] tracking-[-0.02em] break-keep">
+                        <span className="block">시비·방제 등</span>
+                        <span className="block">필요한 농자재 구매</span>
+                      </div>
                     </button>
 
-                    {/* 중·대규모 농가 */}
+                    {/* 카드 3: 영농일지 */}
                     <button
                       type="button"
                       onClick={() => {
-                        setQuickAreaPyeong('1000');
-                        setActiveMenu('재배일정 요청');
+                        setActiveMenu('재배일정 확인');
+                        setMobileScheduleStep('work_log_list');
                       }}
-                      className="flex flex-col items-center justify-center text-center px-1 active:scale-[0.98] transition cursor-pointer"
+                      className="rounded-[20px] bg-[#EFF6F1] hover:bg-[#E4EFE8] active:scale-[0.98] px-2 py-4 min-[390px]:py-4.5 flex flex-col items-center text-center transition cursor-pointer"
                     >
-                      <svg viewBox="0 0 40 34" className="w-9 h-8" fill="none">
-                        {/* 트랙터 운전석 & 본체 */}
-                        <path
-                          d="M11 18V8.5H21.5L24 14.5H31.5V21.5"
-                          stroke="#0E712F"
-                          strokeWidth="2"
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                        />
-                        {/* 배기구 */}
-                        <path
-                          d="M27.5 14.5V10.5H29.5"
-                          stroke="#0E712F"
-                          strokeWidth="2"
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                        />
-                        {/* 뒷바퀴(대형) & 앞바퀴(소형) */}
-                        <circle cx="15" cy="22.5" r="5.2" stroke="#0E712F" strokeWidth="2.1" />
-                        <circle cx="15" cy="22.5" r="1.8" fill="#0E712F" />
-                        <circle cx="28.5" cy="23.8" r="3.8" stroke="#0E712F" strokeWidth="2.1" />
-                        <circle cx="28.5" cy="23.8" r="1.3" fill="#0E712F" />
-                        <path d="M20.2 22.5H24.7" stroke="#0E712F" strokeWidth="2" />
-                      </svg>
-                      <span className="mt-1.5 text-[12.5px] min-[390px]:text-[13.5px] font-bold text-[#1F2937] tracking-[-0.03em] whitespace-nowrap">
-                        중·대규모 농가
-                      </span>
+                      <div className="w-11 h-11 flex items-center justify-center">
+                        <svg viewBox="0 0 40 40" className="w-10 h-10" fill="none">
+                          <rect
+                            x="8"
+                            y="10"
+                            width="24"
+                            height="22"
+                            rx="4"
+                            stroke="#0E712F"
+                            strokeWidth="2.5"
+                          />
+                          <path
+                            d="M14.5 6.8V11.5M25.5 6.8V11.5M8 16.5H32"
+                            stroke="#0E712F"
+                            strokeWidth="2.5"
+                            strokeLinecap="round"
+                          />
+                          <circle cx="15" cy="22" r="1.6" fill="#0E712F" />
+                          <circle cx="25" cy="22" r="1.6" fill="#0E712F" />
+                          <circle cx="20" cy="26.5" r="1.6" fill="#0E712F" />
+                        </svg>
+                      </div>
+                      <div className="mt-1.5 text-[15px] min-[390px]:text-[16px] font-black text-[#111827] tracking-[-0.03em] whitespace-nowrap">
+                        영농일지
+                      </div>
+                      <div className="mt-1.5 text-[11.5px] min-[390px]:text-[12px] font-medium text-[#374151] leading-[1.38] tracking-[-0.02em] break-keep">
+                        <span className="block">농작업 기록과</span>
+                        <span className="block">재배 이력 관리</span>
+                      </div>
                     </button>
                   </div>
                 </div>
               </div>
 
-              {/* 6. 하단 일출 산 & 푸른 농경지 풍경 이미지 */}
-              <div className="w-full mt-1 overflow-hidden">
+              {/* 5. 하단 일출 산 & 푸른 농경지 풍경 이미지 */}
+              <div className="w-full mt-3 overflow-hidden">
                 <img
                   src="/images/mobile-home-bottom-landscape.jpg"
                   alt="아침 햇살이 비치는 푸른 농경지와 산 풍경"
