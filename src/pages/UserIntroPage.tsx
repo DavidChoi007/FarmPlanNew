@@ -35984,12 +35984,9 @@ export default function UserIntroPage() {
               );
             })()}
 
-            {/* 2. 재배관리 (재배일정 확인) */}
+            {/* 2. 재배관리 (재배일정 확인 · 개별 작물 작업일지 포함) */}
             {(() => {
-              const isScheduleActive =
-                activeMenu === '재배일정 확인' &&
-                mobileScheduleStep !== 'work_log' &&
-                mobileScheduleStep !== 'work_log_list';
+              const isScheduleActive = activeMenu === '재배일정 확인';
               return (
                 <button
                   type="button"
@@ -36122,77 +36119,72 @@ export default function UserIntroPage() {
               );
             })()}
 
-            {/* 4. 작업일지 (현재 재배일정에 대한 생육단계·작업일정별 리스트업 및 작업일지 관리) */}
+            {/* 4. 영농일지 (농장 전체 통합 캘린더 · 작물일정 자동 연동 · 기타 영농일정) */}
             {(() => {
-              const isWorkLogActive =
-                activeMenu === '재배일정 확인' &&
-                (mobileScheduleStep === 'work_log' ||
-                  mobileScheduleStep === 'work_log_list');
-              // 재배일정 확인 목록(list) 페이지에서는 재배일정 항목이 아직 선택되지 않았으므로 클릭 시 안내 모달리스 확인창 표시
-              const isWorkLogItemUnselected =
-                (activeMenu === '재배일정 확인' && mobileScheduleStep === 'list') ||
-                cloudBaeCropList.length === 0;
+              const isFarmJournalActive = activeMenu === '영농일지';
               return (
                 <button
                   type="button"
-                  title={
-                    isWorkLogItemUnselected
-                      ? '재배일정 항목을 먼저 선택해 주십시요.'
-                      : '작업일지 보기'
-                  }
+                  title="영농일지 (통합 영농 캘린더)"
                   onClick={() => {
-                    if (isWorkLogItemUnselected) {
-                      setIsWorkLogSelectAlertOpen(true);
-                      return;
-                    }
                     setIsWorkLogSelectAlertOpen(false);
-                    setActiveMenu('재배일정 확인');
-                    setMobileJournalStatusFilter('ALL');
-                    setMobileJournalStageFilter('ALL');
-                    setMobileScheduleStep('work_log_list');
+                    setFarmJournalReturnContext(null);
+                    setActiveMenu('영농일지');
                     window.scrollTo({ top: 0, behavior: 'smooth' });
                   }}
                   className={`flex flex-col items-center justify-center gap-1.5 cursor-pointer transition-all ${
-                    isWorkLogActive
+                    isFarmJournalActive
                       ? 'bg-[#0E712F] text-white rounded-[20px] pt-2 pb-2.5 px-1 shadow-[0_6px_16px_rgba(14,113,47,0.28)]'
                       : 'pt-1 pb-1.5 px-1 rounded-[20px] hover:bg-slate-50/70'
                   }`}
                 >
                   <div
                     className={`w-[44px] h-[44px] rounded-[15px] flex items-center justify-center transition-colors ${
-                      isWorkLogActive ? 'bg-white/15' : 'bg-[#F1F5F9]'
+                      isFarmJournalActive ? 'bg-white/15' : 'bg-[#F1F5F9]'
                     }`}
                   >
                     <svg viewBox="0 0 28 28" className="w-[24px] h-[24px]" fill="none">
                       <rect
-                        x="7.5"
-                        y="5"
-                        width="14.5"
-                        height="18"
-                        rx="2.6"
-                        stroke={isWorkLogActive ? '#FFFFFF' : '#1E293B'}
+                        x="5.5"
+                        y="6.8"
+                        width="17"
+                        height="16"
+                        rx="3"
+                        stroke={isFarmJournalActive ? '#FFFFFF' : '#1E293B'}
                         strokeWidth="2.1"
                       />
                       <path
-                        d="M5.5 8.5H8.5M5.5 12.2H8.5M5.5 15.8H8.5M5.5 19.5H8.5"
-                        stroke={isWorkLogActive ? '#FFFFFF' : '#1E293B'}
+                        d="M10 4.6V7.8M18 4.6V7.8M5.5 11.4H22.5"
+                        stroke={isFarmJournalActive ? '#FFFFFF' : '#1E293B'}
                         strokeWidth="2.1"
                         strokeLinecap="round"
                       />
-                      <path
-                        d="M12 10.5H18M12 14.2H18M12 17.8H16"
-                        stroke={isWorkLogActive ? '#FFFFFF' : '#1E293B'}
-                        strokeWidth="2"
-                        strokeLinecap="round"
+                      <circle
+                        cx="10.5"
+                        cy="15.5"
+                        r="1.3"
+                        fill={isFarmJournalActive ? '#FFFFFF' : '#1E293B'}
+                      />
+                      <circle
+                        cx="17.5"
+                        cy="15.5"
+                        r="1.3"
+                        fill={isFarmJournalActive ? '#FFFFFF' : '#1E293B'}
+                      />
+                      <circle
+                        cx="14"
+                        cy="19"
+                        r="1.3"
+                        fill={isFarmJournalActive ? '#FFFFFF' : '#1E293B'}
                       />
                     </svg>
                   </div>
                   <span
                     className={`text-[12.5px] tracking-[-0.02em] leading-none font-extrabold ${
-                      isWorkLogActive ? 'text-white' : 'text-[#111827]'
+                      isFarmJournalActive ? 'text-white' : 'text-[#111827]'
                     }`}
                   >
-                    작업일지
+                    영농일지
                   </span>
                 </button>
               );
