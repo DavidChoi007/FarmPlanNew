@@ -17,6 +17,17 @@ import {
   STAGE_MATERIAL_USAGE_STORAGE_KEY,
   type StageMaterialUsageGuide,
 } from '../utils/stageMaterialUsageGuides.ts';
+import { FarmJournalCalendar } from '../components/FarmJournalCalendar.tsx';
+import {
+  type CustomFarmJournalEventRecord,
+  type FarmJournalCropOption,
+  type FarmJournalDayWeather,
+  type FarmJournalUnifiedEvent,
+  computeJournalStatus,
+  getKstTodayYmd,
+  normalizeCropFilterKey,
+  resolveCropColorTheme,
+} from '../types/farmJournal.ts';
 import {
   Sprout,
   Calendar,
@@ -940,7 +951,7 @@ export default function UserIntroPage() {
     };
   }, [isDraggingReqDetailModal]);
 
-  const userMenus = ['홈', '재배일정 요청', '재배일정 확인', '농작물 구매', '마이페이지'];
+  const userMenus = ['홈', '재배일정 요청', '재배일정 확인', '영농일지', '농작물 구매', '마이페이지'];
 
   // CloudBae@naver.com (배철민) 회원의 등록 재배작물 리스트 (초기 기본값: 빈 배열 — 재배일정 요청 시 동적 생성)
   const defaultCloudBaeCropList: any[] = [];
@@ -1974,6 +1985,352 @@ export default function UserIntroPage() {
   const cloudBaeCropList = scheduleRequestCropList.filter(
     (crop: any) => !crop.isConfirmedScheduleDeleted
   );
+
+  // ==================== [통합 영농일지(Farm Calendar) 상태 · 자동 연동 파이프라인] ====================
+  const [farmJournalSelectedDate, setFarmJournalSelectedDate] = useState<string>(() =>
+    getKstTodayYmd()
+  );
+  const [farmJournalFilterKey, setFarmJournalFilterKey] = useState<string>('전체');
+  const [customFarmJournalEvents, setCustomFarmJournalEvents] = useState<
+    CustomFarmJournalEventRecord[]
+  >([]);
+  const [farmJournalProvisionsMap, setFarmJournalProvisionsMap] = useState<Record<string, any>>({});
+  const [isFarmJournalLoading, setIsFarmJournalLoading] = useState<boolean>(false);
+  const [farmJournalReturnContext, setFarmJournalReturnContext] = useState<{
+    active: boolean;
+    selectedDate: string;
+    filterKey: string;
+  } | null>(null);
+
+  const farmJournalEmail = loggedInUser.isLoggedIn
+    ? loggedInUser.email || 'CloudBae@naver.com'
+    : '';
+
+  const farmJournalReqNosKey = cloudBaeCropList
+    .map((c: any) => String(c.request_no || '').trim())
+    .filter(Boolean)
+    .join(',');
+
+  // 커스텀 영농일정 조회 (로그인 시 및 영농일지 진입 시 동기화)
+  useEffect(() => {
+    if (!loggedInUser.isLoggedIn || !farmJournalEmail) {
+      setCustomFarmJournalEvents([]);
+      return;
+    }
+    let cancelled = false;
+    fetch(`/api/farm-journal/events?email=${encodeURIComponent(farmJournalEmail)}&all=1`)
+      .then((r) => r.json())
+      .then((data) => {
+        if (!cancelled && data?.ok && Array.isArray(data.events)) {
+          setCustomFarmJournalEvents(data.events);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [loggedInUser.isLoggedIn, farmJournalEmail, activeMenu]);
+
+  // 현재 열려있는 provisionData 변경 시 영농일지 캐시 맵 즉시 동기화 (단일 진실 원천 유지)
+  useEffect(() => {
+    const reqNo = provisionData?.activeRequest?.request_no;
+    if (reqNo && Array.isArray(provisionData?.scheduleItems)) {
+      setFarmJournalProvisionsMap((prev) => ({
+        ...prev,
+        [reqNo]: provisionData,
+      }));
+    }
+  }, [provisionData]);
+
+  // 영농일지 화면 진입 시 등록된 모든 활성 작물의 프로비저닝 일정을 일괄 로드
+  useEffect(() => {
+    if (activeMenu !== '영농일지' || !loggedInUser.isLoggedIn) return;
+    const reqNos = farmJournalReqNosKey ? farmJournalReqNosKey.split(',').filter(Boolean) : [];
+    if (reqNos.length === 0) return;
+    let cancelled = false;
+    setIsFarmJournalLoading(true);
+    Promise.all(
+      reqNos.map(async (reqNo) => {
+        try {
+          const params = new URLSearchParams({ request_no: reqNo, gdd_mode: patentGddMode });
+          const r = await fetch(`/api/schedule-provision?${params.toString()}`);
+          const data = await r.json();
+          return [reqNo, data] as const;
+        } catch {
+          return [reqNo, null] as const;
+        }
+      })
+    )
+      .then((entries) => {
+        if (cancelled) return;
+        setFarmJournalProvisionsMap((prev) => {
+          const next = { ...prev };
+          entries.forEach(([reqNo, data]) => {
+            if (data && Array.isArray(data.scheduleItems)) {
+              next[reqNo] = data;
+            }
+          });
+          return next;
+        });
+      })
+      .finally(() => {
+        if (!cancelled) setIsFarmJournalLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeMenu, loggedInUser.isLoggedIn, farmJournalReqNosKey, patentGddMode]);
+
+  // 영농일지 작물 선택 옵션 (등록 작물 목록)
+  const farmJournalCropOptions: FarmJournalCropOption[] = useMemo(() => {
+    return cloudBaeCropList.map((cp: any) => {
+      const matchedFarmland = myFarmlands.find(
+        (fl: any) => fl.farmland_id && fl.farmland_id === cp.farmland_id
+      );
+      const cropShort = normalizeCropFilterKey(cp.crop_short || cp.crop_name || cp.title);
+      const farmlandTitle =
+        String(cp.farmland_title || matchedFarmland?.farmland_title || '').trim() ||
+        [cp.sigungu, cp.eupmyeondong].filter(Boolean).join(' ') ||
+        '';
+      return {
+        request_no: String(cp.request_no || ''),
+        cropName: cropShort,
+        cultivarName: String(cp.cultivar_name || '').trim(),
+        farmlandTitle,
+        addressShort: [cp.sigungu, cp.eupmyeondong].filter(Boolean).join(' '),
+        areaLabel: `${Number(cp.area_pyeong || 300).toLocaleString()}평`,
+      };
+    });
+  }, [cloudBaeCropList, myFarmlands]);
+
+  // 통합 영농일지 이벤트 프로젝션 (4중 원본 머지: 프로비저닝 + 날짜 드래프트 + 완료 인정 + 작업일지 + 커스텀 일정)
+  const farmJournalUnifiedEvents: FarmJournalUnifiedEvent[] = useMemo(() => {
+    const todayKst = getKstTodayYmd();
+    const events: FarmJournalUnifiedEvent[] = [];
+
+    // 동일 작물명(예: 배추) 다필지 여부 판별
+    const cropKeyCount = new Map<string, number>();
+    farmJournalCropOptions.forEach((opt) => {
+      cropKeyCount.set(opt.cropName, (cropKeyCount.get(opt.cropName) || 0) + 1);
+    });
+
+    // 1) 모든 등록 작물의 재배일정 · 작업기록 자동 연동
+    if (loggedInUser.isLoggedIn) {
+      cloudBaeCropList.forEach((cp: any) => {
+        const reqNo = String(cp.request_no || '').trim();
+        if (!reqNo) return;
+        const opt = farmJournalCropOptions.find((o) => o.request_no === reqNo);
+        const cropKey = opt?.cropName || normalizeCropFilterKey(cp.crop_short || cp.crop_name);
+        const theme = resolveCropColorTheme(cropKey);
+        const isMultiPlotSameCrop = (cropKeyCount.get(cropKey) || 0) > 1;
+        const subLocationLabel = isMultiPlotSameCrop
+          ? [opt?.farmlandTitle, opt?.cultivarName].filter(Boolean).join(' · ')
+          : opt?.cultivarName || opt?.farmlandTitle || '';
+
+        const prov = farmJournalProvisionsMap[reqNo];
+        const reqCompMap = stageItemCompletions[reqNo] || {};
+        const reqLogs = Array.isArray(cropWorkLogs[reqNo]) ? cropWorkLogs[reqNo] : [];
+        const logByItemId = new Map<string, any>();
+        reqLogs.forEach((lg) => {
+          if (lg?.itemId) logByItemId.set(lg.itemId, lg);
+        });
+
+        const rawItems: any[] = Array.isArray(prov?.scheduleItems) ? prov.scheduleItems : [];
+        if (rawItems.length > 0) {
+          rawItems.forEach((it: any, idx: number) => {
+            const itemId = resolveStageItemId(it, idx);
+            const draftYmd = inlineStageDateDrafts[`${reqNo}__${itemId}`];
+            const compEntry = reqCompMap[itemId];
+            const itemLog = logByItemId.get(itemId);
+            const rawStart = String(
+              draftYmd ||
+                compEntry?.confirmedDate ||
+                it.recommended_date ||
+                it.start_date ||
+                cp.planting_date ||
+                ''
+            ).slice(0, 10);
+            if (!/^\d{4}-\d{2}-\d{2}$/.test(rawStart)) return;
+
+            const rawEndCandidate = String(it.end_date || rawStart).slice(0, 10);
+            const effectiveEnd =
+              !draftYmd &&
+              /^\d{4}-\d{2}-\d{2}$/.test(rawEndCandidate) &&
+              rawEndCandidate > rawStart &&
+              rawEndCandidate <=
+                new Date(
+                  Date.UTC(
+                    Number(rawStart.slice(0, 4)),
+                    Number(rawStart.slice(5, 7)) - 1,
+                    Number(rawStart.slice(8, 10)) + 10
+                  )
+                )
+                  .toISOString()
+                  .slice(0, 10)
+                ? rawEndCandidate
+                : rawStart;
+
+            const isDone = Boolean(compEntry?.completed || itemLog);
+            const cleanTitle =
+              String(it.sub_item_name || it.bar_label || it.stage_group_name || '농작업')
+                .replace(/\s*\([^)]*\)/g, '')
+                .trim() ||
+              String(it.sub_item_name || '농작업');
+
+            const status = computeJournalStatus(isDone, rawStart, effectiveEnd, todayKst);
+            events.push({
+              id: `SCH::${reqNo}::${itemId}`,
+              source: 'CROP_SCHEDULE',
+              eventCategory: 'CROP_WORK',
+              title: cleanTitle,
+              cropFilterKey: theme.key,
+              cropLabel: cropKey,
+              subLocationLabel: subLocationLabel || undefined,
+              relatedRequestNo: reqNo,
+              scheduleItemId: itemId,
+              stageGroupName: String(it.stage_group_name || ''),
+              startDate: rawStart,
+              endDate: effectiveEnd,
+              isMultiDay: effectiveEnd > rawStart,
+              status,
+              rawStatus: isDone ? 'DONE' : 'PLANNED',
+              memo: itemLog?.memo || String(it.work_content || it.usage_tip || ''),
+              hasPhoto: Boolean(itemLog?.photoDataUrl),
+              hasWorkLog: Boolean(itemLog),
+              colorHex: theme.hex,
+              softBgHex: theme.softBg,
+            });
+          });
+        } else {
+          // 프로비저닝 로딩 전 폴백: 표준 메타 기반 미리보기 표시
+          const profile = resolveCropAgronomicProfile(
+            cp.crop_short || cp.crop_name,
+            cp.cultivar_name,
+            cp.planting_type
+          );
+          const basePlanting = String(cp.planting_date || todayKst).slice(0, 10);
+          profile.stages.forEach((m: any) => {
+            const draftYmd = inlineStageDateDrafts[`${reqNo}__${m.itemId}`];
+            const compEntry = reqCompMap[m.itemId];
+            const itemLog = logByItemId.get(m.itemId);
+            const effDate =
+              draftYmd ||
+              compEntry?.confirmedDate ||
+              addDaysToYmd(basePlanting, Number(m.offsetDays || 0));
+            if (!/^\d{4}-\d{2}-\d{2}$/.test(effDate)) return;
+            const isDone = Boolean(compEntry?.completed || itemLog);
+            const cleanTitle =
+              String(m.subItemName || '농작업')
+                .replace(/\s*\([^)]*\)/g, '')
+                .trim() || String(m.subItemName || '농작업');
+            events.push({
+              id: `SCH::${reqNo}::${m.itemId}`,
+              source: 'CROP_SCHEDULE',
+              eventCategory: 'CROP_WORK',
+              title: cleanTitle,
+              cropFilterKey: theme.key,
+              cropLabel: cropKey,
+              subLocationLabel: subLocationLabel || undefined,
+              relatedRequestNo: reqNo,
+              scheduleItemId: m.itemId,
+              stageGroupName: String(m.stageGroupName || ''),
+              startDate: effDate,
+              endDate: effDate,
+              isMultiDay: false,
+              status: computeJournalStatus(isDone, effDate, effDate, todayKst),
+              rawStatus: isDone ? 'DONE' : 'PLANNED',
+              memo: itemLog?.memo || '',
+              hasPhoto: Boolean(itemLog?.photoDataUrl),
+              hasWorkLog: Boolean(itemLog),
+              colorHex: theme.hex,
+              softBgHex: theme.softBg,
+            });
+          });
+        }
+      });
+    }
+
+    // 2) 사용자가 직접 추가한 기타 영농일정 · 수시 재배작업 병합
+    customFarmJournalEvents.forEach((rec) => {
+      if (!rec?.event_id || !rec.start_date) return;
+      const matchedOpt = rec.related_request_no
+        ? farmJournalCropOptions.find((o) => o.request_no === rec.related_request_no)
+        : undefined;
+      const cropLabelRaw =
+        matchedOpt?.cropName || rec.related_crop_name_snapshot || '기타';
+      const theme = resolveCropColorTheme(cropLabelRaw);
+      const effectiveEnd =
+        rec.end_date && rec.end_date >= rec.start_date ? rec.end_date : rec.start_date;
+      const isDone = rec.status === 'DONE';
+      const subLoc =
+        matchedOpt
+          ? [matchedOpt.farmlandTitle, matchedOpt.cultivarName].filter(Boolean).join(' · ')
+          : rec.related_farmland_snapshot || '';
+
+      events.push({
+        id: `CUSTOM::${rec.event_id}`,
+        source: 'CUSTOM_JOURNAL',
+        eventCategory: rec.event_category === 'CROP_WORK' ? 'CROP_WORK' : 'GENERAL',
+        title: rec.title,
+        cropFilterKey: theme.key,
+        cropLabel: theme.key,
+        subLocationLabel: subLoc || undefined,
+        relatedRequestNo: rec.related_request_no || undefined,
+        startDate: rec.start_date,
+        endDate: effectiveEnd,
+        isMultiDay: effectiveEnd > rec.start_date,
+        eventTime: rec.event_time || undefined,
+        alarmOption: rec.alarm_option || 'NONE',
+        status: computeJournalStatus(isDone, rec.start_date, effectiveEnd, todayKst),
+        rawStatus: isDone ? 'DONE' : 'PLANNED',
+        memo: rec.memo || '',
+        hasPhoto: Boolean(rec.has_photo || rec.photo_url || rec.photo_name),
+        colorHex: theme.hex,
+        softBgHex: theme.softBg,
+        customRecord: rec,
+      });
+    });
+
+    return events;
+  }, [
+    loggedInUser.isLoggedIn,
+    cloudBaeCropList,
+    farmJournalCropOptions,
+    farmJournalProvisionsMap,
+    inlineStageDateDrafts,
+    stageItemCompletions,
+    cropWorkLogs,
+    customFarmJournalEvents,
+  ]);
+
+  // 선택 날짜의 지역 예상 날씨 요약 맵 (프로비저닝 기후 데이터 연계)
+  const farmJournalWeatherByDate: Record<string, FarmJournalDayWeather> = useMemo(() => {
+    const map: Record<string, FarmJournalDayWeather> = {};
+    const provValues = Object.values(farmJournalProvisionsMap);
+    for (const prov of provValues) {
+      const dailyList: any[] = Array.isArray(prov?.climateDaily)
+        ? prov.climateDaily
+        : Array.isArray(prov?.climateChart)
+          ? prov.climateChart
+          : [];
+      for (const row of dailyList) {
+        const ymd = String(row?.obs_date || row?.date || '').slice(0, 10);
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(ymd) || map[ymd]) continue;
+        const avg = Number(row?.temp_avg ?? row?.avg_temp ?? NaN);
+        const rain = Number(row?.rain_mm ?? row?.rainfall ?? 0);
+        if (Number.isNaN(avg)) continue;
+        const weatherIconText = rain >= 5 ? `비 ${Math.round(rain)}mm` : rain >= 1 ? '약한 비' : '맑음';
+        map[ymd] = {
+          ymd,
+          avgTemp: avg,
+          rainMm: rain,
+          summary: `${weatherIconText} · ${avg.toFixed(1)}℃`,
+        };
+      }
+      if (Object.keys(map).length > 0) break;
+    }
+    return map;
+  }, [farmJournalProvisionsMap]);
 
   // [재배일정 확인] 데이터만 단독 삭제 핸들러 (재배일정 요청 데이터는 절대 삭제하지 않고 유지하여 재요청 가능하도록 처리)
   const handleDeleteConfirmedScheduleOnly = async (crop: any, e?: React.MouseEvent) => {
@@ -7954,7 +8311,7 @@ export default function UserIntroPage() {
       {/* ==================== MODULE 1: 상단 와이드 GNB 헤더 바 ==================== */}
       <header
         className={`${
-          activeMenu === '홈'
+          activeMenu === '홈' || activeMenu === '영농일지'
             ? 'hidden lg:block'
             : 'block'
         } bg-white/95 backdrop-blur-md border-b border-emerald-100 sticky top-0 z-30 shadow-[0_4px_20px_-4px_rgba(16,185,129,0.08)]`}
@@ -8018,6 +8375,7 @@ export default function UserIntroPage() {
                   홈: Home,
                   '재배일정 요청': FileEdit,
                   '재배일정 확인': Calendar,
+                  영농일지: Calendar,
                   '농작물 구매': ShoppingBag,
                   마이페이지: User,
                 };
@@ -8292,6 +8650,12 @@ export default function UserIntroPage() {
               icon: Calendar,
             },
             {
+              menu: '영농일지',
+              desc: '농장 전체 통합 캘린더 · 작물일정 연동 · 기타 일정',
+              badge: '캘린더',
+              icon: Calendar,
+            },
+            {
               menu: '농작물 구매',
               desc: '비료 · 영양제 · 병해충방지제 · 씨 · 모종 통합 마켓',
               badge: '5대 카테고리',
@@ -8404,7 +8768,8 @@ export default function UserIntroPage() {
         className={`flex-1 max-w-[1600px] w-full mx-auto ${
           activeMenu === '홈' ||
           activeMenu === '재배일정 확인' ||
-          activeMenu === '재배일정 요청'
+          activeMenu === '재배일정 요청' ||
+          activeMenu === '영농일지'
             ? 'px-0 py-0 lg:px-10 lg:py-6 space-y-0 lg:space-y-6'
             : 'px-3.5 sm:px-10 py-3.5 sm:py-6 space-y-3.5 sm:space-y-6'
         }`}
@@ -8654,8 +9019,8 @@ export default function UserIntroPage() {
                     <button
                       type="button"
                       onClick={() => {
-                        setActiveMenu('재배일정 확인');
-                        setMobileScheduleStep('work_log_list');
+                        setFarmJournalReturnContext(null);
+                        setActiveMenu('영농일지');
                       }}
                       className="rounded-[20px] bg-[#EFF6F1] hover:bg-[#E4EFE8] active:scale-[0.98] px-2 py-4 min-[390px]:py-4.5 flex flex-col items-center text-center transition cursor-pointer"
                     >
@@ -9884,9 +10249,106 @@ export default function UserIntroPage() {
           </>
         )}
 
+        {/* ==================== [탭 1-B: 영농일지 (농장 전체 통합 캘린더 · 반응형 PC & 모바일 뷰)] ==================== */}
+        {activeMenu === '영농일지' && (
+          <FarmJournalCalendar
+            isLoggedIn={loggedInUser.isLoggedIn}
+            email={farmJournalEmail || 'CloudBae@naver.com'}
+            isLoadingEvents={isFarmJournalLoading}
+            unifiedEvents={farmJournalUnifiedEvents}
+            cropOptions={farmJournalCropOptions}
+            selectedDate={farmJournalSelectedDate}
+            onSelectDate={(ymd) => setFarmJournalSelectedDate(ymd)}
+            activeFilterKey={farmJournalFilterKey}
+            onChangeFilterKey={(key) => setFarmJournalFilterKey(key)}
+            weatherByDate={farmJournalWeatherByDate}
+            onOpenCropScheduleTask={(ev) => {
+              if (!ev.relatedRequestNo) return;
+              setFarmJournalReturnContext({
+                active: true,
+                selectedDate: farmJournalSelectedDate,
+                filterKey: farmJournalFilterKey,
+              });
+              setSelectedRequestNo(ev.relatedRequestNo);
+              setExpandedScheduleRequestNo(ev.relatedRequestNo);
+              if (ev.scheduleItemId) {
+                setSelectedScheduleTaskId(ev.scheduleItemId);
+              }
+              loadScheduleProvision(ev.relatedRequestNo, {
+                gdd_mode: patentGddMode,
+                preserveItemId: ev.scheduleItemId,
+              });
+              setActiveMenu('재배일정 확인');
+              setMobileScheduleStep('task_exec');
+              if (typeof window !== 'undefined') {
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }
+            }}
+            onOpenRelatedCrop={(requestNo) => {
+              setFarmJournalReturnContext({
+                active: true,
+                selectedDate: farmJournalSelectedDate,
+                filterKey: farmJournalFilterKey,
+              });
+              setSelectedRequestNo(requestNo);
+              setExpandedScheduleRequestNo(requestNo);
+              loadScheduleProvision(requestNo, { gdd_mode: patentGddMode });
+              setActiveMenu('재배일정 확인');
+              setMobileScheduleStep('detail');
+              if (typeof window !== 'undefined') {
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }
+            }}
+            onNavigateAddCrop={() => {
+              setMobileReqStep(1);
+              setActiveMenu('재배일정 요청');
+            }}
+            onRequestLogin={() => {
+              setAuthNoticeMsg(null);
+              setShowGmailPicker(false);
+              setAuthModalTab('LOGIN');
+              setIsAuthModalOpen(true);
+            }}
+            onCustomEventSaved={(saved, isEdit) => {
+              setCustomFarmJournalEvents((prev) => {
+                if (isEdit) {
+                  return prev.map((x) => (x.event_id === saved.event_id ? saved : x));
+                }
+                return [saved, ...prev.filter((x) => x.event_id !== saved.event_id)];
+              });
+            }}
+            onCustomEventDeleted={(deletedId) => {
+              setCustomFarmJournalEvents((prev) =>
+                prev.filter((x) => x.event_id !== deletedId)
+              );
+            }}
+            onOpenMobileMenu={() => setIsMobileGnbDrawerOpen(true)}
+            onGoHome={() => setActiveMenu('홈')}
+          />
+        )}
+
         {/* ==================== [탭 2: 재배일정 확인 (회원 ID: CloudBae 전용 반응형 PC & 모바일 뷰)] ==================== */}
         {activeMenu === '재배일정 확인' && (
           <>
+            {farmJournalReturnContext?.active && (
+              <div className="hidden lg:flex items-center justify-between gap-3 rounded-2xl bg-[#EEF8F1] border border-emerald-200 px-4 py-2.5 mb-2">
+                <div className="text-[13.5px] font-bold text-emerald-950">
+                  영농일지 캘린더 ({farmJournalReturnContext.selectedDate})에서 선택한 재배작업입니다. 일정 변경 또는 작업기록 후 바로 돌아갈 수 있습니다.
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setFarmJournalSelectedDate(farmJournalReturnContext.selectedDate);
+                    setFarmJournalFilterKey(farmJournalReturnContext.filterKey);
+                    setFarmJournalReturnContext(null);
+                    setActiveMenu('영농일지');
+                  }}
+                  className="px-3.5 py-1.5 rounded-xl bg-[#0E712F] hover:bg-[#0B5D26] text-white text-[13px] font-extrabold cursor-pointer shrink-0 transition"
+                >
+                  ← 영농일지 캘린더로 돌아가기
+                </button>
+              </div>
+            )}
             {/* ==================== 모바일 전용 재배일정 확인(재배관리) 뷰 (실제 현재 시점 getTodayKstYmd() 기준 동적 산출 · lg:hidden) ==================== */}
             {(() => {
               const todayKstYmd = getTodayKstYmd();
@@ -10962,6 +11424,17 @@ export default function UserIntroPage() {
                   }
                   if (mobileScheduleStep === 'work_log_list') {
                     setMobileScheduleStep('detail');
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                    return;
+                  }
+                  if (
+                    (mobileScheduleStep === 'task_exec' || mobileScheduleStep === 'detail') &&
+                    farmJournalReturnContext?.active
+                  ) {
+                    setFarmJournalSelectedDate(farmJournalReturnContext.selectedDate);
+                    setFarmJournalFilterKey(farmJournalReturnContext.filterKey);
+                    setFarmJournalReturnContext(null);
+                    setActiveMenu('영농일지');
                     window.scrollTo({ top: 0, behavior: 'smooth' });
                     return;
                   }
@@ -15186,7 +15659,7 @@ export default function UserIntroPage() {
                         return (
                           <div className="mt-2.5 flex-1 flex flex-col justify-between space-y-4">
                             <div className="space-y-3.5">
-                              {/* 1) 상단 헤더: 작업일지 타이틀 + 전체 일정 보기 이동 버튼 */}
+                              {/* 1) 상단 헤더: 작업일지 타이틀 + 영농일지 캘린더 & 전체 일정 보기 이동 버튼 */}
                               <div className="flex items-center justify-between gap-2 pb-2 border-b border-[#E5E7EB]">
                                 <div className="flex items-center gap-2">
                                   <span className="w-1.5 h-5 rounded-full bg-[#0E712F] shrink-0" />
@@ -15194,13 +15667,27 @@ export default function UserIntroPage() {
                                     작업일지
                                   </h1>
                                 </div>
-                                <button
-                                  type="button"
-                                  onClick={() => goToScheduleStep('tasks')}
-                                  className="px-3 py-1.5 rounded-full bg-[#EFF8F1] hover:bg-[#DCFCE7] border border-[#86EFAC] text-[#0E712F] text-[12.5px] font-extrabold cursor-pointer transition shrink-0"
-                                >
-                                  전체 일정표 ›
-                                </button>
+                                <div className="flex items-center gap-1.5 shrink-0">
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setFarmJournalFilterKey(
+                                        normalizeCropFilterKey(activeCropItem.shortName)
+                                      );
+                                      setActiveMenu('영농일지');
+                                    }}
+                                    className="px-2.5 py-1.5 rounded-full bg-white hover:bg-[#F3F6F4] border border-[#CBE4D3] text-[#0E712F] text-[12px] font-extrabold cursor-pointer transition shrink-0"
+                                  >
+                                    영농일지 ↗
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => goToScheduleStep('tasks')}
+                                    className="px-3 py-1.5 rounded-full bg-[#EFF8F1] hover:bg-[#DCFCE7] border border-[#86EFAC] text-[#0E712F] text-[12.5px] font-extrabold cursor-pointer transition shrink-0"
+                                  >
+                                    전체 일정표 ›
+                                  </button>
+                                </div>
                               </div>
 
                               {/* 저장 완료 알림 배너 */}
@@ -15433,6 +15920,34 @@ export default function UserIntroPage() {
                                       matchedTask: null,
                                     });
                                   });
+
+                                  // 영농일지 통합 캘린더에서 이 작물에 연결해 등록한 '수시 재배작업(CROP_WORK)'도 양방향 연동 표시
+                                  customFarmJournalEvents
+                                    .filter(
+                                      (fj) =>
+                                        fj.event_category === 'CROP_WORK' &&
+                                        fj.related_request_no === activeCropItem.request_no
+                                    )
+                                    .forEach((fj) => {
+                                      allRecordedEntries.push({
+                                        id: `FJ-LINK-${fj.event_id}`,
+                                        itemId: '',
+                                        title: `[영농일지 수시] ${fj.title}`,
+                                        dateText: fj.start_date || '',
+                                        materialLine: '',
+                                        memoLine: fj.memo || '',
+                                        contentText:
+                                          fj.memo ||
+                                          (fj.status === 'DONE'
+                                            ? '영농일지 캘린더에서 완료 기록됨'
+                                            : '영농일지 캘린더에서 예정 등록됨'),
+                                        stageName:
+                                          fj.status === 'DONE' ? '영농일지 완료' : '영농일지 수시',
+                                        executedDateText: fj.start_date || '',
+                                        photoDataUrl: fj.photo_url || undefined,
+                                        matchedTask: null,
+                                      });
+                                    });
 
                                   if (allRecordedEntries.length === 0) {
                                     return (

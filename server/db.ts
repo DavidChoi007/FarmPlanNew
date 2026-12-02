@@ -576,6 +576,32 @@ export function initDatabase() {
       state_json TEXT NOT NULL DEFAULT '{}',
       updated_at TEXT DEFAULT (datetime('now', 'localtime'))
     );
+
+    -- 영농일지(통합 영농 캘린더) 사용자 직접 등록 일정 테이블 (기타 영농일정 · 수시 재배작업)
+    CREATE TABLE IF NOT EXISTS member_farm_journal_event (
+      event_id TEXT PRIMARY KEY,
+      email TEXT NOT NULL,
+      title TEXT NOT NULL,
+      event_category TEXT NOT NULL DEFAULT 'GENERAL',
+      related_request_no TEXT DEFAULT '',
+      related_crop_name_snapshot TEXT DEFAULT '',
+      related_farmland_snapshot TEXT DEFAULT '',
+      start_date TEXT NOT NULL,
+      end_date TEXT DEFAULT '',
+      event_time TEXT DEFAULT '',
+      alarm_option TEXT DEFAULT 'NONE',
+      status TEXT NOT NULL DEFAULT 'PLANNED',
+      memo TEXT DEFAULT '',
+      photo_url TEXT DEFAULT '',
+      photo_name TEXT DEFAULT '',
+      extra_meta_json TEXT DEFAULT '{}',
+      is_deleted INTEGER NOT NULL DEFAULT 0,
+      deleted_at TEXT DEFAULT '',
+      created_at TEXT DEFAULT (datetime('now', 'localtime')),
+      updated_at TEXT DEFAULT (datetime('now', 'localtime'))
+    );
+    CREATE INDEX IF NOT EXISTS idx_farm_journal_email_date
+      ON member_farm_journal_event (email, is_deleted, start_date, end_date);
   `);
 
   seedInitialData();
