@@ -9015,7 +9015,7 @@ export default function UserIntroPage() {
                       </div>
                     </button>
 
-                    {/* 카드 3: 영농일지 */}
+                    {/* 카드 3: 캘린더 (영농일지 통합 캘린더) */}
                     <button
                       type="button"
                       onClick={() => {
@@ -9027,31 +9027,28 @@ export default function UserIntroPage() {
                       <div className="w-11 h-11 flex items-center justify-center">
                         <svg viewBox="0 0 40 40" className="w-10 h-10" fill="none">
                           <rect
-                            x="8"
-                            y="10"
-                            width="24"
-                            height="22"
+                            x="8.5"
+                            y="10.5"
+                            width="23"
+                            height="21.5"
                             rx="4"
                             stroke="#0E712F"
-                            strokeWidth="2.5"
+                            strokeWidth="2.8"
                           />
                           <path
-                            d="M14.5 6.8V11.5M25.5 6.8V11.5M8 16.5H32"
+                            d="M14.5 7V12.5M25.5 7V12.5M8.5 17.2H31.5"
                             stroke="#0E712F"
-                            strokeWidth="2.5"
+                            strokeWidth="2.8"
                             strokeLinecap="round"
                           />
-                          <circle cx="15" cy="22" r="1.6" fill="#0E712F" />
-                          <circle cx="25" cy="22" r="1.6" fill="#0E712F" />
-                          <circle cx="20" cy="26.5" r="1.6" fill="#0E712F" />
                         </svg>
                       </div>
                       <div className="mt-1.5 text-[15px] min-[390px]:text-[16px] font-black text-[#111827] tracking-[-0.03em] whitespace-nowrap">
-                        영농일지
+                        캘린더
                       </div>
                       <div className="mt-1.5 text-[11.5px] min-[390px]:text-[12px] font-medium text-[#374151] leading-[1.38] tracking-[-0.02em] break-keep">
-                        <span className="block">농작업 기록과</span>
-                        <span className="block">재배 이력 관리</span>
+                        <span className="block">농장 일정 한눈에</span>
+                        <span className="block">확인하고 관리하기</span>
                       </div>
                     </button>
                   </div>
