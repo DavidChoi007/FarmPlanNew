@@ -5645,6 +5645,351 @@ if (typeof window !== 'undefined') {
       return jsonResponse({ ok: true });
     }
 
+    // 7-B. 캘린더(영농일지) 사용자 직접 등록 일정 CRUD API (Supabase 전용 테이블 + member_ui_sync_state + localStorage 다중 동기화)
+    if (p === '/api/farm-journal/events' || p.startsWith('/api/farm-journal/events/')) {
+      const FJ_STORAGE_KEY = 'hanfarm_farm_journal_events_v1';
+      const loadLocalFj = (): any[] => {
+        try {
+          const raw = localStorage.getItem(FJ_STORAGE_KEY);
+          const parsed = raw ? JSON.parse(raw) : [];
+          return Array.isArray(parsed) ? parsed : [];
+        } catch {
+          return [];
+        }
+      };
+      const saveLocalFj = (list: any[]) => {
+        try {
+          localStorage.setItem(FJ_STORAGE_KEY, JSON.stringify(list));
+        } catch {
+          // ignore
+        }
+      };
+      const mergeFjByUpdatedAt = (baseList: any[], incoming: any[]): any[] => {
+        const map = new Map<string, any>();
+        for (const item of baseList) {
+          if (item?.event_id) map.set(String(item.event_id), item);
+        }
+        for (const item of incoming) {
+          if (!item?.event_id) continue;
+          const id = String(item.event_id);
+          const prev = map.get(id);
+          if (!prev || String(item.updated_at || '') >= String(prev.updated_at || '')) {
+            map.set(id, {
+              ...prev,
+              ...item,
+              photo_url:
+                item.photo_url !== undefined && item.photo_url !== ''
+                  ? item.photo_url
+                  : prev?.photo_url || '',
+            });
+          }
+        }
+        return Array.from(map.values());
+      };
+      const syncEmailEventsToCloud = async (emailVal: string, allList: any[], singleRecord?: any) => {
+        const emailLower = emailVal.toLowerCase();
+        const emailItems = allList.filter(
+          (x) => String(x?.email || '').toLowerCase() === emailLower
+        );
+        const nowStr = getKstNowStr();
+        if (singleRecord) {
+          await sbUpsert('member_farm_journal_event', [singleRecord], 'event_id');
+        }
+        // member_ui_sync_state 백업 동기화 (원격 기기 간 100% 동기화 보장)
+        const compactForSync = emailItems.map((it) => ({
+          ...it,
+          photo_url:
+            it.photo_url && String(it.photo_url).length <= 180000 ? it.photo_url : '',
+          has_photo: Boolean(it.has_photo || it.photo_url || it.photo_name),
+        }));
+        const scopedKey = `${emailLower}::farm_journal_events_v1`;
+        await sbUpsert(
+          'member_ui_sync_state',
+          [
+            {
+              state_key: scopedKey,
+              member_email: emailVal,
+              state_json: JSON.stringify(compactForSync),
+              updated_at: nowStr,
+            },
+          ],
+          'state_key'
+        );
+      };
+
+      // 1) GET 목록 조회
+      if (p === '/api/farm-journal/events' && method === 'GET') {
+        const email = (u.searchParams.get('email') || 'CloudBae@naver.com').trim();
+        const emailLower = email.toLowerCase();
+        const ym = (u.searchParams.get('ym') || '').trim();
+        const fetchAll = u.searchParams.get('all') === '1' || !/^\d{4}-\d{2}$/.test(ym);
+
+        let allList = loadLocalFj();
+        try {
+          const [tableRows, syncRows] = await Promise.all([
+            sbSelect(
+              'member_farm_journal_event',
+              `email=ilike.${encodeURIComponent(email)}&select=*`
+            ),
+            sbSelect(
+              'member_ui_sync_state',
+              `state_key=eq.${encodeURIComponent(`${emailLower}::farm_journal_events_v1`)}&select=state_json`
+            ),
+          ]);
+          if (Array.isArray(syncRows) && syncRows.length > 0 && syncRows[0]?.state_json) {
+            try {
+              const parsedSync = JSON.parse(String(syncRows[0].state_json));
+              if (Array.isArray(parsedSync)) {
+                allList = mergeFjByUpdatedAt(allList, parsedSync);
+              }
+            } catch {
+              // ignore
+            }
+          }
+          if (Array.isArray(tableRows) && tableRows.length > 0) {
+            allList = mergeFjByUpdatedAt(allList, tableRows);
+          }
+          saveLocalFj(allList);
+        } catch {
+          // ignore network errors
+        }
+
+        let filtered = allList.filter(
+          (r) =>
+            String(r?.email || '').toLowerCase() === emailLower &&
+            Number(r?.is_deleted || 0) === 0
+        );
+        if (!fetchAll) {
+          const [yy, mm] = ym.split('-').map(Number);
+          const lastDay = new Date(yy, mm, 0).getDate();
+          const monthStart = `${ym}-01`;
+          const monthEnd = `${ym}-${String(lastDay).padStart(2, '0')}`;
+          filtered = filtered.filter((r) => {
+            const sd = String(r.start_date || '');
+            const ed = r.end_date && String(r.end_date) >= sd ? String(r.end_date) : sd;
+            return sd <= monthEnd && ed >= monthStart;
+          });
+        }
+        filtered.sort((a, b) =>
+          String(a.start_date || '').localeCompare(String(b.start_date || '')) ||
+          String(a.event_time || '').localeCompare(String(b.event_time || ''))
+        );
+
+        const events = filtered.map((r) => {
+          const { photo_url, ...rest } = r;
+          return {
+            ...rest,
+            has_photo: Boolean(r.has_photo || photo_url || r.photo_name),
+          };
+        });
+        return jsonResponse({ ok: true, email, ym: fetchAll ? 'ALL' : ym, events });
+      }
+
+      // 2) GET 단건 상세 조회
+      if (p.startsWith('/api/farm-journal/events/') && method === 'GET') {
+        const eventId = decodeURIComponent(p.replace('/api/farm-journal/events/', '').trim());
+        const allList = loadLocalFj();
+        let found = allList.find(
+          (r) => String(r?.event_id) === eventId && Number(r?.is_deleted || 0) === 0
+        );
+        if (!found || (!found.photo_url && found.photo_name)) {
+          const remoteRows = await sbSelect(
+            'member_farm_journal_event',
+            `event_id=eq.${encodeURIComponent(eventId)}&select=*`
+          );
+          if (
+            Array.isArray(remoteRows) &&
+            remoteRows.length > 0 &&
+            Number(remoteRows[0]?.is_deleted || 0) === 0
+          ) {
+            found = { ...found, ...remoteRows[0] };
+          }
+        }
+        if (!found) {
+          return jsonResponse({ ok: false, error: '일정을 찾을 수 없습니다.' }, 404);
+        }
+        return jsonResponse({
+          ok: true,
+          event: {
+            ...found,
+            has_photo: Boolean(found.photo_url || found.photo_name || found.has_photo),
+          },
+        });
+      }
+
+      // 3) POST 신규 일정 추가
+      if (p === '/api/farm-journal/events' && method === 'POST') {
+        const body = parseBody(init);
+        const email = String(body.email || 'CloudBae@naver.com').trim();
+        const title = String(body.title || '').trim();
+        const startDate = String(body.start_date || '').trim();
+        if (!title || !/^\d{4}-\d{2}-\d{2}$/.test(startDate)) {
+          return jsonResponse(
+            { ok: false, error: '일정명과 시작일(YYYY-MM-DD)은 필수입니다.' },
+            400
+          );
+        }
+        const rawEndDate = String(body.end_date || '').trim();
+        const endDate =
+          /^\d{4}-\d{2}-\d{2}$/.test(rawEndDate) && rawEndDate >= startDate ? rawEndDate : '';
+        const nowStr = getKstNowStr();
+        const eventId = String(
+          body.event_id ||
+            `FJ-${Date.now()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`
+        );
+        const record = {
+          event_id: eventId,
+          email,
+          title,
+          event_category: body.event_category === 'CROP_WORK' ? 'CROP_WORK' : 'GENERAL',
+          related_request_no: String(body.related_request_no || '').trim(),
+          related_crop_name_snapshot: String(body.related_crop_name_snapshot || '').trim(),
+          related_farmland_snapshot: String(body.related_farmland_snapshot || '').trim(),
+          start_date: startDate,
+          end_date: endDate,
+          event_time: String(body.event_time || '').trim(),
+          alarm_option: String(body.alarm_option || 'NONE').trim(),
+          status: body.status === 'DONE' ? 'DONE' : 'PLANNED',
+          memo: String(body.memo || '').trim(),
+          photo_url: String(body.photo_url || ''),
+          photo_name: String(body.photo_name || '').trim(),
+          extra_meta_json:
+            typeof body.extra_meta_json === 'string'
+              ? body.extra_meta_json
+              : JSON.stringify(body.extra_meta_json || {}),
+          is_deleted: 0,
+          deleted_at: '',
+          created_at: nowStr,
+          updated_at: nowStr,
+        };
+        const allList = loadLocalFj().filter((x) => String(x?.event_id) !== eventId);
+        allList.unshift(record);
+        saveLocalFj(allList);
+        await syncEmailEventsToCloud(email, allList, record);
+        return jsonResponse({
+          ok: true,
+          event: {
+            ...record,
+            has_photo: Boolean(record.photo_url || record.photo_name),
+          },
+        });
+      }
+
+      // 4) PUT 일정 수정 및 완료 토글
+      if (p.startsWith('/api/farm-journal/events/') && method === 'PUT') {
+        const eventId = decodeURIComponent(p.replace('/api/farm-journal/events/', '').trim());
+        const allList = loadLocalFj();
+        const idx = allList.findIndex(
+          (r) => String(r?.event_id) === eventId && Number(r?.is_deleted || 0) === 0
+        );
+        if (idx < 0) {
+          return jsonResponse({ ok: false, error: '수정할 일정을 찾을 수 없습니다.' }, 404);
+        }
+        const existing = allList[idx];
+        const body = parseBody(init);
+        const nowStr = getKstNowStr();
+        const startDate =
+          body.start_date !== undefined && /^\d{4}-\d{2}-\d{2}$/.test(String(body.start_date))
+            ? String(body.start_date)
+            : String(existing.start_date);
+        const rawEndDate =
+          body.end_date !== undefined
+            ? String(body.end_date || '').trim()
+            : String(existing.end_date || '');
+        const endDate =
+          /^\d{4}-\d{2}-\d{2}$/.test(rawEndDate) && rawEndDate >= startDate ? rawEndDate : '';
+
+        const updated = {
+          ...existing,
+          title: body.title !== undefined ? String(body.title).trim() || existing.title : existing.title,
+          event_category:
+            body.event_category !== undefined
+              ? body.event_category === 'CROP_WORK'
+                ? 'CROP_WORK'
+                : 'GENERAL'
+              : existing.event_category,
+          related_request_no:
+            body.related_request_no !== undefined
+              ? String(body.related_request_no || '').trim()
+              : String(existing.related_request_no || ''),
+          related_crop_name_snapshot:
+            body.related_crop_name_snapshot !== undefined
+              ? String(body.related_crop_name_snapshot || '').trim()
+              : String(existing.related_crop_name_snapshot || ''),
+          related_farmland_snapshot:
+            body.related_farmland_snapshot !== undefined
+              ? String(body.related_farmland_snapshot || '').trim()
+              : String(existing.related_farmland_snapshot || ''),
+          start_date: startDate,
+          end_date: endDate,
+          event_time:
+            body.event_time !== undefined
+              ? String(body.event_time || '').trim()
+              : String(existing.event_time || ''),
+          alarm_option:
+            body.alarm_option !== undefined
+              ? String(body.alarm_option || 'NONE').trim()
+              : String(existing.alarm_option || 'NONE'),
+          status:
+            body.status !== undefined
+              ? body.status === 'DONE'
+                ? 'DONE'
+                : 'PLANNED'
+              : existing.status,
+          memo: body.memo !== undefined ? String(body.memo || '').trim() : String(existing.memo || ''),
+          photo_url: body.photo_url !== undefined ? String(body.photo_url || '') : String(existing.photo_url || ''),
+          photo_name:
+            body.photo_name !== undefined
+              ? String(body.photo_name || '').trim()
+              : String(existing.photo_name || ''),
+          extra_meta_json:
+            body.extra_meta_json !== undefined
+              ? typeof body.extra_meta_json === 'string'
+                ? body.extra_meta_json
+                : JSON.stringify(body.extra_meta_json || {})
+              : String(existing.extra_meta_json || '{}'),
+          is_deleted: 0,
+          deleted_at: '',
+          updated_at: nowStr,
+        };
+        allList[idx] = updated;
+        saveLocalFj(allList);
+        await syncEmailEventsToCloud(String(updated.email || 'CloudBae@naver.com'), allList, updated);
+        return jsonResponse({
+          ok: true,
+          event: {
+            ...updated,
+            has_photo: Boolean(updated.photo_url || updated.photo_name),
+          },
+        });
+      }
+
+      // 5) DELETE Soft Delete
+      if (p.startsWith('/api/farm-journal/events/') && method === 'DELETE') {
+        const eventId = decodeURIComponent(p.replace('/api/farm-journal/events/', '').trim());
+        const allList = loadLocalFj();
+        const idx = allList.findIndex((r) => String(r?.event_id) === eventId);
+        if (idx < 0) {
+          return jsonResponse({ ok: false, error: '삭제할 일정을 찾을 수 없습니다.' }, 404);
+        }
+        const nowStr = getKstNowStr();
+        const deletedRecord = {
+          ...allList[idx],
+          is_deleted: 1,
+          deleted_at: nowStr,
+          updated_at: nowStr,
+        };
+        allList[idx] = deletedRecord;
+        saveLocalFj(allList);
+        await syncEmailEventsToCloud(
+          String(deletedRecord.email || 'CloudBae@naver.com'),
+          allList,
+          deletedRecord
+        );
+        return jsonResponse({ ok: true, event_id: eventId, deleted_at: nowStr });
+      }
+    }
+
     // 8. 기후 및 토양 API
     if (p === '/api/climate/dongs') return jsonResponse(snap.climateDongs || { dongs: [] });
     if (p === '/api/climate/daily') return jsonResponse(snap.climateDaily || { items: [] });
