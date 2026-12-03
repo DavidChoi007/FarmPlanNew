@@ -7079,6 +7079,8 @@ export default function UserIntroPage() {
     const navSubKey =
       activeMenu === '마이페이지'
         ? `tab:${myPageTab}`
+        : activeMenu === '영농일지'
+        ? `cal:${farmJournalSubView}|date:${farmJournalSelectedDate}`
         : activeMenu === '재배일정 확인'
         ? `step:${mobileScheduleStep}|req:${selectedRequestNo || ''}|taskTab:${mobileScheduleTaskTab}|task:${
             mobileScheduleStep === 'work_log_list' || mobileScheduleStep === 'work_log'
@@ -7143,6 +7145,9 @@ export default function UserIntroPage() {
       isScheduleReqModelessOpen: Boolean(isScheduleReqModelessOpen),
       selectedUserAgroDetail: selectedUserAgroDetail || null,
       isAuthModalOpen: Boolean(isAuthModalOpen),
+      farmJournalSubView,
+      farmJournalSelectedDate,
+      farmJournalReturnContext: farmJournalReturnContext || null,
     };
 
     const safeSerializeSnap = (s: any) => {
@@ -7254,6 +7259,9 @@ export default function UserIntroPage() {
     isScheduleReqModelessOpen,
     selectedUserAgroDetail,
     isAuthModalOpen,
+    farmJournalSubView,
+    farmJournalSelectedDate,
+    farmJournalReturnContext,
   ]);
 
   useEffect(() => {
@@ -7275,6 +7283,35 @@ export default function UserIntroPage() {
       const prevSnap = navStackRef.current[navIndexRef.current];
       isRestoringHistoryRef.current = true;
       navIndexRef.current = targetIdx;
+
+      // 캘린더 또는 재배일정에서 생육단계 세부보기(task_exec) 진입 후 브라우저/휴대폰 뒤로가기 복귀 보장
+      if (
+        prevSnap &&
+        prevSnap.activeMenu === '재배일정 확인' &&
+        prevSnap.mobileScheduleStep === 'task_exec' &&
+        targetIdx < (navStackRef.current.indexOf(prevSnap) >= 0 ? navStackRef.current.indexOf(prevSnap) : targetIdx + 1)
+      ) {
+        if (prevSnap.farmJournalReturnContext?.active) {
+          const retCtx = prevSnap.farmJournalReturnContext;
+          setFarmJournalSelectedDate(retCtx.selectedDate || farmJournalSelectedDate);
+          setFarmJournalFilterKey(retCtx.filterKey || '전체');
+          setFarmJournalSubView('day_list');
+          setFarmJournalReturnContext(null);
+          setActiveMenuState('영농일지');
+        } else {
+          setFarmJournalReturnContext(null);
+          setActiveMenuState('재배일정 확인');
+          setMobileScheduleStep('tasks');
+          if (prevSnap.selectedRequestNo || targetSnap.selectedRequestNo) {
+            setSelectedRequestNo(prevSnap.selectedRequestNo || targetSnap.selectedRequestNo);
+          }
+        }
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        setTimeout(() => {
+          isRestoringHistoryRef.current = false;
+        }, 0);
+        return;
+      }
 
       // 영농일지 목록(work_log_list)에서 작업 기록 작성/수정(work_log) 페이지로 들어온 뒤 브라우저/휴대폰 뒤로가기를 눌렀을 때 항상 영농일지 목록(work_log_list)으로 복귀 보장
       if (
@@ -7321,6 +7358,13 @@ export default function UserIntroPage() {
       setIsScheduleReqModelessOpen(Boolean(targetSnap.isScheduleReqModelessOpen));
       setSelectedUserAgroDetail(targetSnap.selectedUserAgroDetail ?? null);
       setIsAuthModalOpen(Boolean(targetSnap.isAuthModalOpen));
+      if (targetSnap.farmJournalSubView) {
+        setFarmJournalSubView(targetSnap.farmJournalSubView);
+      }
+      if (targetSnap.farmJournalSelectedDate) {
+        setFarmJournalSelectedDate(targetSnap.farmJournalSelectedDate);
+      }
+      setFarmJournalReturnContext(targetSnap.farmJournalReturnContext ?? null);
       setIsMobileGnbDrawerOpen(false);
       setIsMyPageMobileDrawerOpen(false);
 
@@ -10278,15 +10322,16 @@ export default function UserIntroPage() {
             activeFilterKey={farmJournalFilterKey}
             onChangeFilterKey={(key) => setFarmJournalFilterKey(key)}
             initialSubView={farmJournalSubView}
+            onChangeSubView={(nextView) => setFarmJournalSubView(nextView)}
             weatherByDate={farmJournalWeatherByDate}
-            onOpenCropScheduleTask={(ev, fromSubView) => {
+            onOpenCropScheduleTask={(ev) => {
               if (!ev.relatedRequestNo) return;
-              setFarmJournalSubView(fromSubView);
+              setFarmJournalSubView('day_list');
               setFarmJournalReturnContext({
                 active: true,
                 selectedDate: farmJournalSelectedDate,
                 filterKey: farmJournalFilterKey,
-                subView: fromSubView,
+                subView: 'day_list',
               });
               setSelectedRequestNo(ev.relatedRequestNo);
               setExpandedScheduleRequestNo(ev.relatedRequestNo);
@@ -11420,6 +11465,9 @@ export default function UserIntroPage() {
               ) => {
                 setIsWorkLogMaterialPickerOpen(false);
                 setIsPostponeDatePickerOpen(false);
+                if (nextStep === 'task_exec' || nextStep === 'tasks' || nextStep === 'list' || nextStep === 'detail') {
+                  setFarmJournalReturnContext(null);
+                }
                 setMobileScheduleStep(nextStep);
                 if (typeof window !== 'undefined') {
                   window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -11450,13 +11498,24 @@ export default function UserIntroPage() {
                     window.scrollTo({ top: 0, behavior: 'smooth' });
                     return;
                   }
-                  if (
-                    (mobileScheduleStep === 'task_exec' || mobileScheduleStep === 'detail') &&
-                    farmJournalReturnContext?.active
-                  ) {
+                  if (mobileScheduleStep === 'task_exec') {
+                    if (farmJournalReturnContext?.active) {
+                      setFarmJournalSelectedDate(farmJournalReturnContext.selectedDate);
+                      setFarmJournalFilterKey(farmJournalReturnContext.filterKey);
+                      setFarmJournalSubView('day_list');
+                      setFarmJournalReturnContext(null);
+                      setActiveMenu('영농일지');
+                      window.scrollTo({ top: 0, behavior: 'smooth' });
+                      return;
+                    }
+                    setMobileScheduleStep('tasks');
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                    return;
+                  }
+                  if (mobileScheduleStep === 'detail' && farmJournalReturnContext?.active) {
                     setFarmJournalSelectedDate(farmJournalReturnContext.selectedDate);
                     setFarmJournalFilterKey(farmJournalReturnContext.filterKey);
-                    setFarmJournalSubView(farmJournalReturnContext.subView || 'month');
+                    setFarmJournalSubView(farmJournalReturnContext.subView || 'day_list');
                     setFarmJournalReturnContext(null);
                     setActiveMenu('영농일지');
                     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -11471,11 +11530,6 @@ export default function UserIntroPage() {
                     prevSnap.mobileScheduleStep !== mobileScheduleStep
                   ) {
                     window.history.back();
-                    return;
-                  }
-                  if (mobileScheduleStep === 'task_exec') {
-                    setMobileScheduleStep('tasks');
-                    window.scrollTo({ top: 0, behavior: 'smooth' });
                     return;
                   }
                   if (mobileScheduleStep === 'growth_check') {

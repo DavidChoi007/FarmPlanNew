@@ -41,6 +41,7 @@ interface FarmJournalCalendarProps {
   activeFilterKey: string;
   onChangeFilterKey: (key: string) => void;
   initialSubView?: 'month' | 'day_list';
+  onChangeSubView?: (nextView: 'month' | 'day_list') => void;
   weatherByDate?: Record<string, FarmJournalDayWeather>;
   onOpenCropScheduleTask: (
     ev: FarmJournalUnifiedEvent,
@@ -180,6 +181,7 @@ export const FarmJournalCalendar: React.FC<FarmJournalCalendarProps> = ({
   activeFilterKey,
   onChangeFilterKey,
   initialSubView = 'month',
+  onChangeSubView,
   weatherByDate,
   onOpenCropScheduleTask,
   onOpenRelatedCrop,
@@ -201,7 +203,11 @@ export const FarmJournalCalendar: React.FC<FarmJournalCalendarProps> = ({
   });
 
   // 모바일 서브 뷰: 'month' (월간 캘린더 메인) | 'day_list' (특정 날짜 전체 일정 리스트 전용 페이지)
-  const [calendarSubView, setCalendarSubView] = useState<'month' | 'day_list'>(initialSubView);
+  const [calendarSubView, setCalendarSubViewState] = useState<'month' | 'day_list'>(initialSubView);
+  const setCalendarSubView = (nextView: 'month' | 'day_list') => {
+    setCalendarSubViewState(nextView);
+    if (onChangeSubView) onChangeSubView(nextView);
+  };
   const [pcPreviewEvent, setPcPreviewEvent] = useState<FarmJournalUnifiedEvent | null>(null);
 
   // 모달리스 안내창: 일정 없는 날짜 터치 시 "저장된 일정이 없습니다."
@@ -216,7 +222,7 @@ export const FarmJournalCalendar: React.FC<FarmJournalCalendarProps> = ({
   const [toastMsg, setToastMsg] = useState('');
 
   useEffect(() => {
-    setCalendarSubView(initialSubView);
+    setCalendarSubViewState(initialSubView);
   }, [initialSubView]);
 
   useEffect(() => {
