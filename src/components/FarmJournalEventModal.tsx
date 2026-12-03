@@ -1,7 +1,9 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
   Calendar,
+  ChevronLeft,
+  ChevronRight,
   MapPin,
   FileText,
   Palette,
@@ -20,6 +22,7 @@ import {
   CustomFarmJournalEventRecord,
   FarmJournalCropOption,
   FarmJournalUnifiedEvent,
+  buildMonthCalendarGrid,
   formatDotDateWithWeekday,
   formatKoreanAmPmTime,
   parseCustomExtraMeta,
@@ -72,10 +75,62 @@ export const FarmJournalEventModal: React.FC<FarmJournalEventModalProps> = ({
   const [isConfirmingDelete, setIsConfirmingDelete] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
 
+  // 크로스플랫폼 인라인 날짜/시간 피커 상태 (모바일·PC·WebView 100% 동작 보장)
+  const [activePicker, setActivePicker] = useState<
+    null | 'start_date' | 'end_date' | 'start_time' | 'end_time'
+  >(null);
+  const [pickerYear, setPickerYear] = useState<number>(() => Number(defaultDateYmd.slice(0, 4)) || 2026);
+  const [pickerMonth, setPickerMonth] = useState<number>(() => Number(defaultDateYmd.slice(5, 7)) || 12);
+
+  const pickerMonthCells = useMemo(
+    () => buildMonthCalendarGrid(pickerYear, pickerMonth),
+    [pickerYear, pickerMonth]
+  );
+
+  const openDatePicker = (which: 'start_date' | 'end_date') => {
+    if (activePicker === which) {
+      setActivePicker(null);
+      return;
+    }
+    const base = which === 'start_date' ? startDate : endDate || startDate;
+    const m = /^(\d{4})-(\d{2})/.exec(base);
+    if (m) {
+      setPickerYear(Number(m[1]));
+      setPickerMonth(Number(m[2]));
+    }
+    setActivePicker(which);
+  };
+
+  const openTimePicker = (which: 'start_time' | 'end_time') => {
+    setActivePicker((prev) => (prev === which ? null : which));
+  };
+
+  const parseHhMm = (val: string) => {
+    const m = /^(\d{1,2}):(\d{2})$/.exec(String(val || '09:00').trim());
+    const h24 = m ? Math.min(23, Math.max(0, Number(m[1]))) : 9;
+    const min = m ? Math.min(59, Math.max(0, Number(m[2]))) : 0;
+    const isPm = h24 >= 12;
+    const h12 = h24 % 12 === 0 ? 12 : h24 % 12;
+    return { h24, h12, min, isPm };
+  };
+
+  const composeHhMm = (isPm: boolean, h12: number, min: number) => {
+    let h24 = h12 % 12;
+    if (isPm) h24 += 12;
+    return `${String(h24).padStart(2, '0')}:${String(min).padStart(2, '0')}`;
+  };
+
+  const addOneHourHhMm = (hhmm: string) => {
+    const { h24, min } = parseHhMm(hhmm);
+    const nextH = Math.min(23, h24 + 1);
+    return `${String(nextH).padStart(2, '0')}:${String(min).padStart(2, '0')}`;
+  };
+
   useEffect(() => {
     if (!isOpen) return;
     setErrorMsg('');
     setIsConfirmingDelete(false);
+    setActivePicker(null);
 
     if (mode === 'create') {
       setTitle('');
@@ -553,75 +608,309 @@ export const FarmJournalEventModal: React.FC<FarmJournalEventModalProps> = ({
                   </label>
                 </div>
 
-                {/* 시작 ~ 종료 박스 */}
+                {/* 시작 ~ 종료 박스 (클릭 시 인라인 날짜/시간 피커 열림) */}
                 <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2">
                   {/* 시작 일시 카드 */}
-                  <div className="rounded-[14px] border border-slate-200 bg-[#FAFBF9] px-2 py-2.5 text-center space-y-1.5">
-                    <div className="relative">
-                      <div className="text-[13.5px] font-bold text-[#111827] tracking-[-0.02em]">
-                        {formatDotDateWithWeekday(startDate)}
-                      </div>
-                      <input
-                        type="date"
-                        value={startDate}
-                        onChange={(e) => {
-                          const v = e.target.value;
-                          setStartDate(v);
-                          if (!endDate || endDate < v) setEndDate(v);
-                        }}
-                        aria-label="시작 날짜"
-                        className="absolute inset-0 opacity-0 w-full h-full cursor-pointer"
-                      />
-                    </div>
+                  <div
+                    className={`rounded-[14px] border bg-[#FAFBF9] px-1.5 py-2 text-center space-y-1 transition ${
+                      activePicker === 'start_date' || activePicker === 'start_time'
+                        ? 'border-[#0E712F] ring-2 ring-emerald-100 bg-[#F3FAF5]'
+                        : 'border-slate-200'
+                    }`}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => openDatePicker('start_date')}
+                      className={`w-full py-1 px-1 rounded-lg text-[13.5px] font-bold tracking-[-0.02em] cursor-pointer transition ${
+                        activePicker === 'start_date'
+                          ? 'bg-[#0E712F] text-white'
+                          : 'text-[#111827] hover:bg-emerald-50'
+                      }`}
+                    >
+                      {formatDotDateWithWeekday(startDate)}
+                    </button>
                     {!isAllDay && (
-                      <div className="relative">
-                        <div className="text-[14.5px] font-extrabold text-[#111827]">
-                          {formatKoreanAmPmTime(startTime)}
-                        </div>
-                        <input
-                          type="time"
-                          value={startTime}
-                          onChange={(e) => setStartTime(e.target.value)}
-                          aria-label="시작 시간"
-                          className="absolute inset-0 opacity-0 w-full h-full cursor-pointer"
-                        />
-                      </div>
+                      <button
+                        type="button"
+                        onClick={() => openTimePicker('start_time')}
+                        className={`w-full py-1 px-1 rounded-lg text-[14.5px] font-extrabold cursor-pointer transition ${
+                          activePicker === 'start_time'
+                            ? 'bg-[#0E712F] text-white'
+                            : 'text-[#111827] hover:bg-emerald-50'
+                        }`}
+                      >
+                        {formatKoreanAmPmTime(startTime)}
+                      </button>
                     )}
                   </div>
 
                   <span className="text-[16px] font-bold text-slate-600">~</span>
 
                   {/* 종료 일시 카드 */}
-                  <div className="rounded-[14px] border border-slate-200 bg-[#FAFBF9] px-2 py-2.5 text-center space-y-1.5">
-                    <div className="relative">
-                      <div className="text-[13.5px] font-bold text-[#111827] tracking-[-0.02em]">
-                        {formatDotDateWithWeekday(endDate || startDate)}
-                      </div>
-                      <input
-                        type="date"
-                        value={endDate || startDate}
-                        min={startDate}
-                        onChange={(e) => setEndDate(e.target.value)}
-                        aria-label="종료 날짜"
-                        className="absolute inset-0 opacity-0 w-full h-full cursor-pointer"
-                      />
-                    </div>
+                  <div
+                    className={`rounded-[14px] border bg-[#FAFBF9] px-1.5 py-2 text-center space-y-1 transition ${
+                      activePicker === 'end_date' || activePicker === 'end_time'
+                        ? 'border-[#0E712F] ring-2 ring-emerald-100 bg-[#F3FAF5]'
+                        : 'border-slate-200'
+                    }`}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => openDatePicker('end_date')}
+                      className={`w-full py-1 px-1 rounded-lg text-[13.5px] font-bold tracking-[-0.02em] cursor-pointer transition ${
+                        activePicker === 'end_date'
+                          ? 'bg-[#0E712F] text-white'
+                          : 'text-[#111827] hover:bg-emerald-50'
+                      }`}
+                    >
+                      {formatDotDateWithWeekday(endDate || startDate)}
+                    </button>
                     {!isAllDay && (
-                      <div className="relative">
-                        <div className="text-[14.5px] font-extrabold text-[#111827]">
-                          {formatKoreanAmPmTime(endTime)}
-                        </div>
-                        <input
-                          type="time"
-                          value={endTime}
-                          onChange={(e) => setEndTime(e.target.value)}
-                          aria-label="종료 시간"
-                          className="absolute inset-0 opacity-0 w-full h-full cursor-pointer"
-                        />
-                      </div>
+                      <button
+                        type="button"
+                        onClick={() => openTimePicker('end_time')}
+                        className={`w-full py-1 px-1 rounded-lg text-[14.5px] font-extrabold cursor-pointer transition ${
+                          activePicker === 'end_time'
+                            ? 'bg-[#0E712F] text-white'
+                            : 'text-[#111827] hover:bg-emerald-50'
+                        }`}
+                      >
+                        {formatKoreanAmPmTime(endTime)}
+                      </button>
                     )}
                   </div>
                 </div>
+
+                {/* 인라인 날짜 피커 패널 */}
+                {(activePicker === 'start_date' || activePicker === 'end_date') && (
+                  <div className="rounded-[16px] border border-emerald-200 bg-[#F9FCFA] p-3 space-y-2.5">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[13px] font-extrabold text-[#0E712F]">
+                        {activePicker === 'start_date' ? '시작 날짜 선택' : '종료 날짜 선택'}
+                      </span>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const dt = new Date(Date.UTC(pickerYear, pickerMonth - 2, 1));
+                            setPickerYear(dt.getUTCFullYear());
+                            setPickerMonth(dt.getUTCMonth() + 1);
+                          }}
+                          className="w-7 h-7 rounded-full bg-white border border-slate-200 hover:bg-slate-100 flex items-center justify-center cursor-pointer"
+                        >
+                          <ChevronLeft className="w-4 h-4 text-slate-700" />
+                        </button>
+                        <span className="text-[14px] font-black text-[#111827] min-w-[88px] text-center">
+                          {pickerYear}년 {pickerMonth}월
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const dt = new Date(Date.UTC(pickerYear, pickerMonth, 1));
+                            setPickerYear(dt.getUTCFullYear());
+                            setPickerMonth(dt.getUTCMonth() + 1);
+                          }}
+                          className="w-7 h-7 rounded-full bg-white border border-slate-200 hover:bg-slate-100 flex items-center justify-center cursor-pointer"
+                        >
+                          <ChevronRight className="w-4 h-4 text-slate-700" />
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-7 text-center text-[11.5px] font-extrabold text-slate-500">
+                      {['일', '월', '화', '수', '목', '금', '토'].map((w, i) => (
+                        <div
+                          key={w}
+                          className={
+                            i === 0 ? 'text-rose-500' : i === 6 ? 'text-blue-600' : 'text-slate-600'
+                          }
+                        >
+                          {w}
+                        </div>
+                      ))}
+                    </div>
+
+                    <div className="grid grid-cols-7 gap-1">
+                      {pickerMonthCells.map((cell) => {
+                        if (!cell.inCurrentMonth) {
+                          return <div key={cell.ymd} className="h-8" />;
+                        }
+                        const currentVal = activePicker === 'start_date' ? startDate : endDate || startDate;
+                        const isPicked = cell.ymd === currentVal;
+                        const isDisabled = activePicker === 'end_date' && cell.ymd < startDate;
+                        return (
+                          <button
+                            key={cell.ymd}
+                            type="button"
+                            disabled={isDisabled}
+                            onClick={() => {
+                              if (activePicker === 'start_date') {
+                                setStartDate(cell.ymd);
+                                if (!endDate || endDate < cell.ymd) setEndDate(cell.ymd);
+                              } else {
+                                setEndDate(cell.ymd);
+                              }
+                              setActivePicker(null);
+                            }}
+                            className={`h-8 rounded-lg text-[13px] font-bold transition ${
+                              isDisabled
+                                ? 'text-slate-300 cursor-not-allowed'
+                                : isPicked
+                                  ? 'bg-[#0E712F] text-white font-black cursor-pointer'
+                                  : 'hover:bg-emerald-100 text-slate-800 cursor-pointer'
+                            }`}
+                          >
+                            {cell.dayNum}
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    <div className="flex items-center justify-between pt-1 border-t border-emerald-100">
+                      <input
+                        type="date"
+                        value={activePicker === 'start_date' ? startDate : endDate || startDate}
+                        min={activePicker === 'end_date' ? startDate : undefined}
+                        onChange={(e) => {
+                          const v = e.target.value;
+                          if (!v) return;
+                          if (activePicker === 'start_date') {
+                            setStartDate(v);
+                            if (!endDate || endDate < v) setEndDate(v);
+                          } else {
+                            setEndDate(v);
+                          }
+                        }}
+                        className="h-8 px-2 rounded-lg border border-slate-300 bg-white text-[12.5px] font-bold text-slate-800"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setActivePicker(null)}
+                        className="px-3 py-1 rounded-full bg-[#0E712F] text-white text-[12px] font-extrabold cursor-pointer"
+                      >
+                        닫기
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {/* 인라인 시간 피커 패널 (오전/오후 + 시 + 분 원탭 선택) */}
+                {!isAllDay &&
+                  (activePicker === 'start_time' || activePicker === 'end_time') &&
+                  (() => {
+                    const isStart = activePicker === 'start_time';
+                    const curVal = isStart ? startTime : endTime;
+                    const { isPm, h12, min } = parseHhMm(curVal);
+                    const applyTime = (nextIsPm: boolean, nextH12: number, nextMin: number) => {
+                      const nextStr = composeHhMm(nextIsPm, nextH12, nextMin);
+                      if (isStart) {
+                        setStartTime(nextStr);
+                        if ((endDate || startDate) === startDate && endTime <= nextStr) {
+                          setEndTime(addOneHourHhMm(nextStr));
+                        }
+                      } else {
+                        setEndTime(nextStr);
+                      }
+                    };
+                    return (
+                      <div className="rounded-[16px] border border-emerald-200 bg-[#F9FCFA] p-3 space-y-3">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[13px] font-extrabold text-[#0E712F]">
+                            {isStart ? '시작 시간 선택' : '종료 시간 선택'} ({formatKoreanAmPmTime(curVal)})
+                          </span>
+                          <div className="inline-flex rounded-full bg-white border border-slate-200 p-0.5">
+                            <button
+                              type="button"
+                              onClick={() => applyTime(false, h12, min)}
+                              className={`px-3 py-1 rounded-full text-[12.5px] font-extrabold cursor-pointer transition ${
+                                !isPm ? 'bg-[#0E712F] text-white' : 'text-slate-600'
+                              }`}
+                            >
+                              오전
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => applyTime(true, h12, min)}
+                              className={`px-3 py-1 rounded-full text-[12.5px] font-extrabold cursor-pointer transition ${
+                                isPm ? 'bg-[#0E712F] text-white' : 'text-slate-600'
+                              }`}
+                            >
+                              오후
+                            </button>
+                          </div>
+                        </div>
+
+                        {/* 시 선택 (1~12) */}
+                        <div className="space-y-1">
+                          <div className="text-[11.5px] font-bold text-slate-500">시</div>
+                          <div className="grid grid-cols-6 gap-1.5">
+                            {[12, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map((hr) => (
+                              <button
+                                key={hr}
+                                type="button"
+                                onClick={() => applyTime(isPm, hr, min)}
+                                className={`h-8 rounded-lg text-[13px] font-extrabold cursor-pointer transition ${
+                                  h12 === hr
+                                    ? 'bg-[#0E712F] text-white'
+                                    : 'bg-white border border-slate-200 text-slate-800 hover:bg-emerald-50'
+                                }`}
+                              >
+                                {hr}시
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+
+                        {/* 분 선택 (00~50) */}
+                        <div className="space-y-1">
+                          <div className="text-[11.5px] font-bold text-slate-500">분</div>
+                          <div className="grid grid-cols-6 gap-1.5">
+                            {[0, 10, 20, 30, 40, 50].map((mn) => (
+                              <button
+                                key={mn}
+                                type="button"
+                                onClick={() => applyTime(isPm, h12, mn)}
+                                className={`h-8 rounded-lg text-[13px] font-extrabold cursor-pointer transition ${
+                                  min === mn
+                                    ? 'bg-[#0E712F] text-white'
+                                    : 'bg-white border border-slate-200 text-slate-800 hover:bg-emerald-50'
+                                }`}
+                              >
+                                {String(mn).padStart(2, '0')}분
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+
+                        <div className="flex items-center justify-between pt-1 border-t border-emerald-100">
+                          <input
+                            type="time"
+                            value={curVal}
+                            onChange={(e) => {
+                              const v = e.target.value;
+                              if (!v) return;
+                              if (isStart) {
+                                setStartTime(v);
+                                if ((endDate || startDate) === startDate && endTime <= v) {
+                                  setEndTime(addOneHourHhMm(v));
+                                }
+                              } else {
+                                setEndTime(v);
+                              }
+                            }}
+                            className="h-8 px-2 rounded-lg border border-slate-300 bg-white text-[12.5px] font-bold text-slate-800"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setActivePicker(null)}
+                            className="px-3.5 py-1 rounded-full bg-[#0E712F] text-white text-[12.5px] font-extrabold cursor-pointer"
+                          >
+                            선택 완료
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })()}
               </div>
 
               {/* 3) 장소 (선택) */}
