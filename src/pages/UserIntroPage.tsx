@@ -26,7 +26,9 @@ import {
   computeJournalStatus,
   getKstTodayYmd,
   normalizeCropFilterKey,
+  parseCustomExtraMeta,
   resolveCropColorTheme,
+  resolveSoftBgFromHex,
 } from '../types/farmJournal.ts';
 import {
   Sprout,
@@ -2000,7 +2002,9 @@ export default function UserIntroPage() {
     active: boolean;
     selectedDate: string;
     filterKey: string;
+    subView: 'month' | 'day_list';
   } | null>(null);
+  const [farmJournalSubView, setFarmJournalSubView] = useState<'month' | 'day_list'>('month');
 
   const farmJournalEmail = loggedInUser.isLoggedIn
     ? loggedInUser.email || 'CloudBae@naver.com'
@@ -2253,12 +2257,17 @@ export default function UserIntroPage() {
     // 2) 사용자가 직접 추가한 기타 영농일정 · 수시 재배작업 병합
     customFarmJournalEvents.forEach((rec) => {
       if (!rec?.event_id || !rec.start_date) return;
+      const meta = parseCustomExtraMeta(rec.extra_meta_json);
       const matchedOpt = rec.related_request_no
         ? farmJournalCropOptions.find((o) => o.request_no === rec.related_request_no)
         : undefined;
       const cropLabelRaw =
         matchedOpt?.cropName || rec.related_crop_name_snapshot || '기타';
       const theme = resolveCropColorTheme(cropLabelRaw);
+      const customColorHex = meta.color_hex || theme.hex;
+      const customSoftBg = meta.color_hex
+        ? resolveSoftBgFromHex(meta.color_hex)
+        : theme.softBg;
       const effectiveEnd =
         rec.end_date && rec.end_date >= rec.start_date ? rec.end_date : rec.start_date;
       const isDone = rec.status === 'DONE';
@@ -2279,14 +2288,17 @@ export default function UserIntroPage() {
         startDate: rec.start_date,
         endDate: effectiveEnd,
         isMultiDay: effectiveEnd > rec.start_date,
+        isAllDay: meta.is_all_day !== undefined ? Boolean(meta.is_all_day) : !rec.event_time,
         eventTime: rec.event_time || undefined,
+        endTime: meta.end_time || undefined,
+        location: meta.location || undefined,
         alarmOption: rec.alarm_option || 'NONE',
         status: computeJournalStatus(isDone, rec.start_date, effectiveEnd, todayKst),
         rawStatus: isDone ? 'DONE' : 'PLANNED',
         memo: rec.memo || '',
         hasPhoto: Boolean(rec.has_photo || rec.photo_url || rec.photo_name),
-        colorHex: theme.hex,
-        softBgHex: theme.softBg,
+        colorHex: customColorHex,
+        softBgHex: customSoftBg,
         customRecord: rec,
       });
     });
@@ -8355,6 +8367,8 @@ export default function UserIntroPage() {
                 ? '재배작물 추가'
                 : activeMenu === '재배일정 확인'
                 ? '재배일정 관리'
+                : activeMenu === '영농일지'
+                ? '캘린더'
                 : activeMenu}
             </span>
 
@@ -8418,6 +8432,8 @@ export default function UserIntroPage() {
                           ? '재배작물 추가'
                           : menu === '재배일정 확인'
                           ? '재배일정 관리'
+                          : menu === '영농일지'
+                          ? '캘린더'
                           : menu}
                       </span>
                     </button>
@@ -8724,6 +8740,8 @@ export default function UserIntroPage() {
                         ? '재배작물 추가'
                         : item.menu === '재배일정 확인'
                         ? '재배일정 관리'
+                        : item.menu === '영농일지'
+                        ? '캘린더'
                         : item.menu}
                     </div>
                     <div
@@ -9020,6 +9038,7 @@ export default function UserIntroPage() {
                       type="button"
                       onClick={() => {
                         setFarmJournalReturnContext(null);
+                        setFarmJournalSubView('month');
                         setActiveMenu('영농일지');
                       }}
                       className="rounded-[20px] bg-[#EFF6F1] hover:bg-[#E4EFE8] active:scale-[0.98] px-2 py-4 min-[390px]:py-4.5 flex flex-col items-center text-center transition cursor-pointer"
@@ -10246,7 +10265,7 @@ export default function UserIntroPage() {
           </>
         )}
 
-        {/* ==================== [탭 1-B: 영농일지 (농장 전체 통합 캘린더 · 반응형 PC & 모바일 뷰)] ==================== */}
+        {/* ==================== [탭 1-B: 캘린더 (통합 영농 캘린더 · 반응형 PC & 모바일 뷰)] ==================== */}
         {activeMenu === '영농일지' && (
           <FarmJournalCalendar
             isLoggedIn={loggedInUser.isLoggedIn}
@@ -10258,13 +10277,16 @@ export default function UserIntroPage() {
             onSelectDate={(ymd) => setFarmJournalSelectedDate(ymd)}
             activeFilterKey={farmJournalFilterKey}
             onChangeFilterKey={(key) => setFarmJournalFilterKey(key)}
+            initialSubView={farmJournalSubView}
             weatherByDate={farmJournalWeatherByDate}
-            onOpenCropScheduleTask={(ev) => {
+            onOpenCropScheduleTask={(ev, fromSubView) => {
               if (!ev.relatedRequestNo) return;
+              setFarmJournalSubView(fromSubView);
               setFarmJournalReturnContext({
                 active: true,
                 selectedDate: farmJournalSelectedDate,
                 filterKey: farmJournalFilterKey,
+                subView: fromSubView,
               });
               setSelectedRequestNo(ev.relatedRequestNo);
               setExpandedScheduleRequestNo(ev.relatedRequestNo);
@@ -10286,6 +10308,7 @@ export default function UserIntroPage() {
                 active: true,
                 selectedDate: farmJournalSelectedDate,
                 filterKey: farmJournalFilterKey,
+                subView: farmJournalSubView,
               });
               setSelectedRequestNo(requestNo);
               setExpandedScheduleRequestNo(requestNo);
@@ -10319,8 +10342,10 @@ export default function UserIntroPage() {
                 prev.filter((x) => x.event_id !== deletedId)
               );
             }}
-            onOpenMobileMenu={() => setIsMobileGnbDrawerOpen(true)}
-            onGoHome={() => setActiveMenu('홈')}
+            onGoHome={() => {
+              setFarmJournalSubView('month');
+              setActiveMenu('홈');
+            }}
           />
         )}
 
@@ -10330,19 +10355,20 @@ export default function UserIntroPage() {
             {farmJournalReturnContext?.active && (
               <div className="hidden lg:flex items-center justify-between gap-3 rounded-2xl bg-[#EEF8F1] border border-emerald-200 px-4 py-2.5 mb-2">
                 <div className="text-[13.5px] font-bold text-emerald-950">
-                  영농일지 캘린더 ({farmJournalReturnContext.selectedDate})에서 선택한 재배작업입니다. 일정 변경 또는 작업기록 후 바로 돌아갈 수 있습니다.
+                  캘린더 ({farmJournalReturnContext.selectedDate})에서 선택한 생육단계 재배일정입니다. 확인·수정 후 바로 돌아갈 수 있습니다.
                 </div>
                 <button
                   type="button"
                   onClick={() => {
                     setFarmJournalSelectedDate(farmJournalReturnContext.selectedDate);
                     setFarmJournalFilterKey(farmJournalReturnContext.filterKey);
+                    setFarmJournalSubView(farmJournalReturnContext.subView || 'month');
                     setFarmJournalReturnContext(null);
                     setActiveMenu('영농일지');
                   }}
-                  className="px-3.5 py-1.5 rounded-xl bg-[#0E712F] hover:bg-[#0B5D26] text-white text-[13px] font-extrabold cursor-pointer shrink-0 transition"
+                  className="px-3.5 py-1.5 rounded-full bg-[#0E712F] hover:bg-[#0B5D26] text-white text-[13px] font-extrabold cursor-pointer shrink-0 transition"
                 >
-                  ← 영농일지 캘린더로 돌아가기
+                  ← 캘린더로 돌아가기
                 </button>
               </div>
             )}
@@ -11430,6 +11456,7 @@ export default function UserIntroPage() {
                   ) {
                     setFarmJournalSelectedDate(farmJournalReturnContext.selectedDate);
                     setFarmJournalFilterKey(farmJournalReturnContext.filterKey);
+                    setFarmJournalSubView(farmJournalReturnContext.subView || 'month');
                     setFarmJournalReturnContext(null);
                     setActiveMenu('영농일지');
                     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -15671,11 +15698,12 @@ export default function UserIntroPage() {
                                       setFarmJournalFilterKey(
                                         normalizeCropFilterKey(activeCropItem.shortName)
                                       );
+                                      setFarmJournalSubView('month');
                                       setActiveMenu('영농일지');
                                     }}
                                     className="px-2.5 py-1.5 rounded-full bg-white hover:bg-[#F3F6F4] border border-[#CBE4D3] text-[#0E712F] text-[12px] font-extrabold cursor-pointer transition shrink-0"
                                   >
-                                    영농일지 ↗
+                                    캘린더 ↗
                                   </button>
                                   <button
                                     type="button"
@@ -36116,16 +36144,17 @@ export default function UserIntroPage() {
               );
             })()}
 
-            {/* 4. 영농일지 (농장 전체 통합 캘린더 · 작물일정 자동 연동 · 기타 영농일정) */}
+            {/* 4. 캘린더 (농장 전체 통합 캘린더 · 작물일정 자동 연동 · 개인 일정) */}
             {(() => {
               const isFarmJournalActive = activeMenu === '영농일지';
               return (
                 <button
                   type="button"
-                  title="영농일지 (통합 영농 캘린더)"
+                  title="캘린더"
                   onClick={() => {
                     setIsWorkLogSelectAlertOpen(false);
                     setFarmJournalReturnContext(null);
+                    setFarmJournalSubView('month');
                     setActiveMenu('영농일지');
                     window.scrollTo({ top: 0, behavior: 'smooth' });
                   }}
@@ -36143,36 +36172,18 @@ export default function UserIntroPage() {
                     <svg viewBox="0 0 28 28" className="w-[24px] h-[24px]" fill="none">
                       <rect
                         x="5.5"
-                        y="6.8"
+                        y="7.2"
                         width="17"
-                        height="16"
+                        height="15.6"
                         rx="3"
                         stroke={isFarmJournalActive ? '#FFFFFF' : '#1E293B'}
-                        strokeWidth="2.1"
+                        strokeWidth="2.2"
                       />
                       <path
-                        d="M10 4.6V7.8M18 4.6V7.8M5.5 11.4H22.5"
+                        d="M10 4.8V8.4M18 4.8V8.4M5.5 12H22.5"
                         stroke={isFarmJournalActive ? '#FFFFFF' : '#1E293B'}
-                        strokeWidth="2.1"
+                        strokeWidth="2.2"
                         strokeLinecap="round"
-                      />
-                      <circle
-                        cx="10.5"
-                        cy="15.5"
-                        r="1.3"
-                        fill={isFarmJournalActive ? '#FFFFFF' : '#1E293B'}
-                      />
-                      <circle
-                        cx="17.5"
-                        cy="15.5"
-                        r="1.3"
-                        fill={isFarmJournalActive ? '#FFFFFF' : '#1E293B'}
-                      />
-                      <circle
-                        cx="14"
-                        cy="19"
-                        r="1.3"
-                        fill={isFarmJournalActive ? '#FFFFFF' : '#1E293B'}
                       />
                     </svg>
                   </div>
@@ -36181,7 +36192,7 @@ export default function UserIntroPage() {
                       isFarmJournalActive ? 'text-white' : 'text-[#111827]'
                     }`}
                   >
-                    영농일지
+                    캘린더
                   </span>
                 </button>
               );

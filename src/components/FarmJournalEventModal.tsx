@@ -1,30 +1,29 @@
 import React, { useEffect, useState } from 'react';
 import {
-  X,
+  ArrowLeft,
   Calendar,
-  Clock,
-  Bell,
-  Camera,
+  MapPin,
+  FileText,
+  Palette,
   Check,
   Trash2,
   Edit3,
   AlertCircle,
   Sprout,
-  Tag,
-  Image as ImageIcon,
+  Camera,
+  Clock,
   CheckCircle2,
+  Image as ImageIcon,
 } from 'lucide-react';
 import {
-  ALARM_OPTION_LABELS,
-  CROP_WORK_QUICK_TAGS,
+  CALENDAR_PICKER_COLORS,
   CustomFarmJournalEventRecord,
   FarmJournalCropOption,
-  FarmJournalEventCategory,
   FarmJournalUnifiedEvent,
-  GENERAL_QUICK_TAGS,
-  formatKoreanMonthDay,
-  formatShortMdRange,
-  resolveCropColorTheme,
+  formatDotDateWithWeekday,
+  formatKoreanAmPmTime,
+  parseCustomExtraMeta,
+  resolveSoftBgFromHex,
 } from '../types/farmJournal';
 
 interface FarmJournalEventModalProps {
@@ -55,14 +54,16 @@ export const FarmJournalEventModal: React.FC<FarmJournalEventModalProps> = ({
   onOpenRelatedCrop,
 }) => {
   const [title, setTitle] = useState('');
-  const [eventCategory, setEventCategory] = useState<FarmJournalEventCategory>('GENERAL');
-  const [relatedRequestNo, setRelatedRequestNo] = useState('');
+  const [isAllDay, setIsAllDay] = useState(false);
   const [startDate, setStartDate] = useState(defaultDateYmd);
-  const [endDate, setEndDate] = useState('');
-  const [eventTime, setEventTime] = useState('');
-  const [alarmOption, setAlarmOption] = useState('NONE');
-  const [status, setStatus] = useState<'PLANNED' | 'DONE'>('PLANNED');
+  const [endDate, setEndDate] = useState(defaultDateYmd);
+  const [startTime, setStartTime] = useState('09:00');
+  const [endTime, setEndTime] = useState('10:00');
+  const [location, setLocation] = useState('');
   const [memo, setMemo] = useState('');
+  const [selectedColorHex, setSelectedColorHex] = useState('#0E712F');
+  const [relatedRequestNo, setRelatedRequestNo] = useState('');
+  const [status, setStatus] = useState<'PLANNED' | 'DONE'>('PLANNED');
   const [photoUrl, setPhotoUrl] = useState('');
   const [photoName, setPhotoName] = useState('');
 
@@ -78,14 +79,16 @@ export const FarmJournalEventModal: React.FC<FarmJournalEventModalProps> = ({
 
     if (mode === 'create') {
       setTitle('');
-      setEventCategory('GENERAL');
-      setRelatedRequestNo('');
+      setIsAllDay(false);
       setStartDate(defaultDateYmd);
-      setEndDate('');
-      setEventTime('');
-      setAlarmOption('NONE');
-      setStatus('PLANNED');
+      setEndDate(defaultDateYmd);
+      setStartTime('09:00');
+      setEndTime('10:00');
+      setLocation('');
       setMemo('');
+      setSelectedColorHex('#0E712F');
+      setRelatedRequestNo('');
+      setStatus('PLANNED');
       setPhotoUrl('');
       setPhotoName('');
       return;
@@ -93,19 +96,22 @@ export const FarmJournalEventModal: React.FC<FarmJournalEventModalProps> = ({
 
     const rec = initialEvent?.customRecord;
     if (rec) {
+      const meta = parseCustomExtraMeta(rec.extra_meta_json);
       setTitle(rec.title || initialEvent?.title || '');
-      setEventCategory(rec.event_category === 'CROP_WORK' ? 'CROP_WORK' : 'GENERAL');
-      setRelatedRequestNo(rec.related_request_no || '');
+      const hasTime = Boolean(rec.event_time && rec.event_time.trim());
+      setIsAllDay(meta.is_all_day !== undefined ? Boolean(meta.is_all_day) : !hasTime);
       setStartDate(rec.start_date || defaultDateYmd);
-      setEndDate(rec.end_date || '');
-      setEventTime(rec.event_time || '');
-      setAlarmOption(rec.alarm_option || 'NONE');
-      setStatus(rec.status === 'DONE' ? 'DONE' : 'PLANNED');
+      setEndDate(rec.end_date && rec.end_date >= rec.start_date ? rec.end_date : rec.start_date || defaultDateYmd);
+      setStartTime(rec.event_time || '09:00');
+      setEndTime(meta.end_time || '10:00');
+      setLocation(meta.location || '');
       setMemo(rec.memo || '');
+      setSelectedColorHex(meta.color_hex || initialEvent?.colorHex || '#F59E0B');
+      setRelatedRequestNo(rec.related_request_no || '');
+      setStatus(rec.status === 'DONE' ? 'DONE' : 'PLANNED');
       setPhotoUrl(rec.photo_url || '');
       setPhotoName(rec.photo_name || '');
 
-      // 사진이 있거나 상세 조회가 필요하면 단건 API로 지연 로드
       if (rec.event_id && !rec.photo_url && rec.has_photo) {
         setIsLoadingDetail(true);
         fetch(`/api/farm-journal/events/${encodeURIComponent(rec.event_id)}`)
@@ -160,17 +166,14 @@ export const FarmJournalEventModal: React.FC<FarmJournalEventModalProps> = ({
     e.preventDefault();
     const trimmedTitle = title.trim();
     if (!trimmedTitle) {
-      setErrorMsg('일정명을 입력해 주세요.');
+      setErrorMsg('일정 제목을 입력해 주세요.');
       return;
     }
     if (!/^\d{4}-\d{2}-\d{2}$/.test(startDate)) {
-      setErrorMsg('시작일을 올바르게 선택해 주세요.');
+      setErrorMsg('시작 날짜를 올바르게 선택해 주세요.');
       return;
     }
-    if (endDate && endDate < startDate) {
-      setErrorMsg('종료일은 시작일보다 빠를 수 없습니다.');
-      return;
-    }
+    const safeEndDate = endDate && endDate >= startDate ? endDate : startDate;
 
     const pickedCrop = cropOptions.find((c) => c.request_no === relatedRequestNo);
     const cropSnapshot = pickedCrop
@@ -186,21 +189,29 @@ export const FarmJournalEventModal: React.FC<FarmJournalEventModalProps> = ({
         ? initialEvent.customRecord.related_farmland_snapshot
         : '';
 
+    const extraMeta = {
+      is_all_day: isAllDay,
+      end_time: isAllDay ? '' : endTime,
+      location: location.trim(),
+      color_hex: selectedColorHex,
+    };
+
     const payload = {
       email,
       title: trimmedTitle,
-      event_category: eventCategory,
+      event_category: relatedRequestNo ? 'CROP_WORK' : 'GENERAL',
       related_request_no: relatedRequestNo,
       related_crop_name_snapshot: cropSnapshot,
       related_farmland_snapshot: farmlandSnapshot,
       start_date: startDate,
-      end_date: endDate,
-      event_time: eventTime,
-      alarm_option: alarmOption,
+      end_date: safeEndDate > startDate ? safeEndDate : '',
+      event_time: isAllDay ? '' : startTime,
+      alarm_option: 'NONE',
       status,
       memo: memo.trim(),
       photo_url: photoUrl,
       photo_name: photoName,
+      extra_meta_json: JSON.stringify(extraMeta),
     };
 
     setIsSubmitting(true);
@@ -274,45 +285,63 @@ export const FarmJournalEventModal: React.FC<FarmJournalEventModalProps> = ({
     }
   };
 
-  const quickTags = eventCategory === 'CROP_WORK' ? CROP_WORK_QUICK_TAGS : GENERAL_QUICK_TAGS;
-  const detailTheme = resolveCropColorTheme(
-    initialEvent?.cropLabel || initialEvent?.customRecord?.related_crop_name_snapshot || '기타'
-  );
-
   return (
     <div
-      className="fixed inset-0 z-[70] flex items-end sm:items-center justify-center bg-slate-900/50 backdrop-blur-[1px] p-0 sm:p-4"
+      className="fixed inset-0 z-[80] flex items-stretch sm:items-center justify-center bg-slate-900/50 sm:p-4"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="w-full sm:max-w-[540px] max-h-[92dvh] bg-white rounded-t-[26px] sm:rounded-[24px] shadow-2xl border border-slate-200 flex flex-col overflow-hidden">
-        {/* 상단 헤더 */}
-        <div className="px-5 py-4 border-b border-slate-200 bg-[#F4FAF6] flex items-center justify-between gap-3 shrink-0">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <span className="w-2 h-6 rounded-full bg-[#0E712F] shrink-0" />
-            <h2 className="text-[19px] font-black text-[#111827] tracking-[-0.03em] truncate">
+      <div className="w-full h-full sm:h-auto sm:max-w-[520px] sm:max-h-[92dvh] bg-white sm:rounded-[26px] shadow-2xl flex flex-col overflow-hidden">
+        {/* 상단 진한 그린 헤더 (첨부 이미지 2 1:1 스타일) */}
+        <div
+          className="bg-[#0E712F] text-white px-4 h-[58px] flex items-center justify-between gap-3 shrink-0"
+          style={{ paddingTop: 'env(safe-area-inset-top, 0px)' }}
+        >
+          <div className="flex items-center gap-3 min-w-0">
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="뒤로가기"
+              className="w-9 h-9 -ml-1 rounded-full hover:bg-white/15 flex items-center justify-center cursor-pointer transition shrink-0"
+            >
+              <ArrowLeft className="w-6 h-6 stroke-[2.3]" />
+            </button>
+            <h2 className="text-[20px] font-extrabold tracking-[-0.02em] truncate">
               {mode === 'create'
-                ? '영농일정 추가'
+                ? '일정 추가'
                 : mode === 'edit'
-                  ? '영농일정 수정'
-                  : '영농일정 상세'}
+                  ? '일정 수정'
+                  : '일정 상세'}
             </h2>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="닫기"
-            className="w-9 h-9 rounded-full bg-white hover:bg-slate-100 border border-slate-200 text-slate-600 flex items-center justify-center cursor-pointer transition shrink-0"
-          >
-            <X className="w-5 h-5" />
-          </button>
+
+          {mode === 'detail' && (
+            <div className="flex items-center gap-1 shrink-0">
+              <button
+                type="button"
+                onClick={onSwitchToEdit}
+                className="px-3 py-1.5 rounded-full bg-white/15 hover:bg-white/25 text-white text-[13px] font-bold inline-flex items-center gap-1 cursor-pointer transition"
+              >
+                <Edit3 className="w-3.5 h-3.5" />
+                <span>수정</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setIsConfirmingDelete((v) => !v)}
+                aria-label="삭제"
+                className="w-9 h-9 rounded-full hover:bg-white/15 text-white flex items-center justify-center cursor-pointer transition"
+              >
+                <Trash2 className="w-4 h-4" />
+              </button>
+            </div>
+          )}
         </div>
 
         {/* 본문 */}
-        <div className="flex-1 overflow-y-auto px-5 py-4 space-y-4">
+        <div className="flex-1 overflow-y-auto px-4 py-4 space-y-3.5 bg-white">
           {errorMsg && (
-            <div className="rounded-xl bg-rose-50 border border-rose-200 px-3.5 py-2.5 text-[13.5px] font-bold text-rose-700 flex items-center gap-2">
+            <div className="rounded-2xl bg-rose-50 border border-rose-200 px-3.5 py-2.5 text-[13.5px] font-bold text-rose-700 flex items-center gap-2">
               <AlertCircle className="w-4 h-4 shrink-0" />
               <span>{errorMsg}</span>
             </div>
@@ -320,89 +349,108 @@ export const FarmJournalEventModal: React.FC<FarmJournalEventModalProps> = ({
 
           {mode === 'detail' && initialEvent ? (
             <div className="space-y-4">
-              {/* 상단 배지 + 타이틀 */}
-              <div className="rounded-2xl border border-slate-200 bg-white p-4 space-y-2.5">
+              {/* 상단 컬러 배지 & 제목 */}
+              <div className="rounded-[18px] border border-slate-200/90 bg-white p-4 space-y-2.5 shadow-[0_1px_4px_rgba(0,0,0,0.03)]">
                 <div className="flex items-center justify-between gap-2 flex-wrap">
                   <div className="flex items-center gap-2">
                     <span
-                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[12.5px] font-extrabold"
-                      style={{ backgroundColor: detailTheme.softBg, color: detailTheme.hex }}
+                      className="inline-flex items-center px-3 py-0.5 rounded-full text-[12.5px] font-extrabold text-white"
+                      style={{ backgroundColor: selectedColorHex }}
                     >
-                      <span
-                        className="w-2 h-2 rounded-full"
-                        style={{ backgroundColor: detailTheme.hex }}
-                      />
-                      {initialEvent.cropLabel}
+                      {initialEvent.cropLabel || '기타'}
                     </span>
-                    <span className="px-2.5 py-1 rounded-full bg-slate-100 text-slate-700 text-[12px] font-bold">
-                      {eventCategory === 'CROP_WORK' ? '수시 재배작업' : '기타 영농일정'}
+                    <span className="text-[12px] font-bold text-slate-500">
+                      직접 등록 일정
                     </span>
                   </div>
                   <span
-                    className={`px-2.5 py-1 rounded-full text-[12.5px] font-extrabold ${
+                    className={`px-2.5 py-0.5 rounded-full text-[12px] font-extrabold ${
                       status === 'DONE'
                         ? 'bg-emerald-100 text-emerald-800'
-                        : initialEvent.status === 'OVERDUE'
-                          ? 'bg-rose-100 text-rose-700'
-                          : 'bg-slate-100 text-slate-700'
+                        : 'bg-slate-100 text-slate-700'
                     }`}
                   >
-                    {status === 'DONE'
-                      ? '✓ 완료됨'
-                      : initialEvent.status === 'OVERDUE'
-                        ? '지연 (미완료)'
-                        : '예정'}
+                    {status === 'DONE' ? '✓ 완료' : '예정'}
                   </span>
                 </div>
 
-                <h3 className="text-[20px] font-black text-[#111827] leading-snug break-keep">
+                <h3 className="text-[21px] font-black text-[#111827] leading-snug break-keep">
                   {title}
                 </h3>
 
                 {initialEvent.subLocationLabel && (
-                  <div className="text-[13.5px] font-semibold text-slate-600 flex items-center gap-1.5">
-                    <Sprout className="w-4 h-4 text-emerald-700 shrink-0" />
+                  <div className="text-[13.5px] font-semibold text-emerald-800 flex items-center gap-1.5">
+                    <Sprout className="w-4 h-4 shrink-0" />
                     <span>{initialEvent.subLocationLabel}</span>
                   </div>
                 )}
               </div>
 
-              {/* 일시 / 알림 요약 */}
-              <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4 space-y-2.5 text-[14px]">
-                <div className="flex items-center gap-2.5 text-slate-800 font-bold">
-                  <Calendar className="w-4 h-4 text-[#0E712F] shrink-0" />
-                  <span>
-                    {formatKoreanMonthDay(startDate)}
-                    {endDate && endDate > startDate
-                      ? ` ~ ${formatKoreanMonthDay(endDate)} (${formatShortMdRange(startDate, endDate)})`
-                      : ''}
-                  </span>
+              {/* 일시 카드 */}
+              <div className="rounded-[18px] border border-slate-200/90 bg-[#FAFBF9] p-4 space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2 text-[14.5px] font-extrabold text-slate-800">
+                    <Calendar className="w-4 h-4 text-[#0E712F]" />
+                    <span>일시</span>
+                  </div>
+                  {isAllDay && (
+                    <span className="px-2.5 py-0.5 rounded-full bg-emerald-100 text-[#0E712F] text-[12px] font-extrabold">
+                      하루 종일
+                    </span>
+                  )}
                 </div>
-                {eventTime && (
-                  <div className="flex items-center gap-2.5 text-slate-700 font-semibold">
-                    <Clock className="w-4 h-4 text-[#0E712F] shrink-0" />
-                    <span>{eventTime}</span>
+                <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2">
+                  <div className="rounded-[14px] bg-white border border-slate-200 px-3 py-2.5 text-center">
+                    <div className="text-[13.5px] font-bold text-slate-900">
+                      {formatDotDateWithWeekday(startDate)}
+                    </div>
+                    {!isAllDay && (
+                      <div className="mt-1 text-[13.5px] font-extrabold text-[#0E712F] inline-flex items-center gap-1">
+                        <Clock className="w-3.5 h-3.5" />
+                        <span>{formatKoreanAmPmTime(startTime)}</span>
+                      </div>
+                    )}
                   </div>
-                )}
-                {alarmOption && alarmOption !== 'NONE' && (
-                  <div className="flex items-center gap-2.5 text-slate-700 font-semibold">
-                    <Bell className="w-4 h-4 text-[#0E712F] shrink-0" />
-                    <span>{ALARM_OPTION_LABELS[alarmOption] || alarmOption}</span>
+                  <span className="text-slate-400 font-bold">~</span>
+                  <div className="rounded-[14px] bg-white border border-slate-200 px-3 py-2.5 text-center">
+                    <div className="text-[13.5px] font-bold text-slate-900">
+                      {formatDotDateWithWeekday(endDate || startDate)}
+                    </div>
+                    {!isAllDay && (
+                      <div className="mt-1 text-[13.5px] font-extrabold text-slate-700 inline-flex items-center gap-1">
+                        <Clock className="w-3.5 h-3.5" />
+                        <span>{formatKoreanAmPmTime(endTime || startTime)}</span>
+                      </div>
+                    )}
                   </div>
-                )}
+                </div>
+              </div>
+
+              {/* 장소 */}
+              <div className="rounded-[16px] border border-slate-200/90 bg-white px-4 py-3.5 flex items-center gap-3">
+                <MapPin className="w-5 h-5 text-slate-700 shrink-0" />
+                <div className="min-w-0">
+                  <div className="text-[11.5px] font-bold text-slate-400">장소</div>
+                  <div className="text-[15px] font-semibold text-slate-900 break-keep">
+                    {location || '입력된 장소가 없습니다.'}
+                  </div>
+                </div>
               </div>
 
               {/* 메모 */}
-              <div className="rounded-2xl border border-slate-200 bg-white p-4 space-y-1.5">
-                <div className="text-[13px] font-extrabold text-slate-500">메모</div>
-                <p className="text-[14.5px] font-medium text-slate-800 whitespace-pre-wrap leading-relaxed">
+              <div className="rounded-[16px] border border-slate-200/90 bg-white p-4 space-y-2">
+                <div className="flex items-center gap-2 text-[13px] font-extrabold text-slate-500">
+                  <FileText className="w-4 h-4 text-slate-700" />
+                  <span>메모</span>
+                </div>
+                <p className="text-[15px] font-medium text-slate-800 whitespace-pre-wrap leading-relaxed">
                   {memo || '작성된 메모가 없습니다.'}
                 </p>
               </div>
 
-              {/* 사진 (지연 로드) */}
+              {/* 첨부 사진 */}
               {(photoUrl || isLoadingDetail) && (
-                <div className="rounded-2xl border border-slate-200 bg-white p-4 space-y-2">
+                <div className="rounded-[16px] border border-slate-200/90 bg-white p-4 space-y-2">
                   <div className="text-[13px] font-extrabold text-slate-500 flex items-center gap-1.5">
                     <ImageIcon className="w-4 h-4 text-[#0E712F]" />
                     <span>첨부 사진</span>
@@ -415,13 +463,13 @@ export const FarmJournalEventModal: React.FC<FarmJournalEventModalProps> = ({
                     <img
                       src={photoUrl}
                       alt={photoName || title}
-                      className="w-full max-h-[300px] object-contain rounded-xl bg-slate-50 border border-slate-200"
+                      className="w-full max-h-[280px] object-contain rounded-xl bg-slate-50 border border-slate-200"
                     />
                   )}
                 </div>
               )}
 
-              {/* 관련 작물 바로가기 */}
+              {/* 연결된 작물 바로가기 */}
               {relatedRequestNo &&
                 cropOptions.some((c) => c.request_no === relatedRequestNo) &&
                 onOpenRelatedCrop && (
@@ -431,24 +479,25 @@ export const FarmJournalEventModal: React.FC<FarmJournalEventModalProps> = ({
                       onClose();
                       onOpenRelatedCrop(relatedRequestNo);
                     }}
-                    className="w-full py-2.5 px-4 rounded-xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-900 text-[13.5px] font-extrabold flex items-center justify-center gap-1.5 cursor-pointer transition"
+                    className="w-full py-3 px-4 rounded-2xl border border-emerald-200 text-[#0E712F] text-[14px] font-extrabold flex items-center justify-center gap-1.5 cursor-pointer transition"
+                    style={{ backgroundColor: resolveSoftBgFromHex('#0E712F') }}
                   >
                     <Sprout className="w-4 h-4" />
-                    <span>연결된 작물 재배관리 바로가기 →</span>
+                    <span>연결된 작물 재배관리로 이동 →</span>
                   </button>
                 )}
 
-              {/* 삭제 확인 영역 */}
+              {/* 삭제 확인 박스 */}
               {isConfirmingDelete && (
                 <div className="rounded-2xl bg-rose-50 border border-rose-200 p-4 space-y-3">
-                  <div className="text-[14px] font-extrabold text-rose-800">
-                    이 영농일정을 정말 삭제하시겠습니까?
+                  <div className="text-[14.5px] font-extrabold text-rose-800">
+                    이 일정을 삭제하시겠습니까?
                   </div>
                   <div className="grid grid-cols-2 gap-2">
                     <button
                       type="button"
                       onClick={() => setIsConfirmingDelete(false)}
-                      className="py-2.5 rounded-xl bg-white border border-slate-300 text-slate-700 text-[13.5px] font-bold cursor-pointer"
+                      className="py-2.5 rounded-full bg-white border border-slate-300 text-slate-700 text-[14px] font-bold cursor-pointer"
                     >
                       취소
                     </button>
@@ -456,7 +505,7 @@ export const FarmJournalEventModal: React.FC<FarmJournalEventModalProps> = ({
                       type="button"
                       disabled={isSubmitting}
                       onClick={handleDeleteConfirm}
-                      className="py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-[13.5px] font-extrabold cursor-pointer disabled:opacity-60"
+                      className="py-2.5 rounded-full bg-rose-600 hover:bg-rose-700 text-white text-[14px] font-extrabold cursor-pointer disabled:opacity-60"
                     >
                       {isSubmitting ? '삭제 중...' : '삭제 확인'}
                     </button>
@@ -465,232 +514,207 @@ export const FarmJournalEventModal: React.FC<FarmJournalEventModalProps> = ({
               )}
             </div>
           ) : (
-            <form id="farm-journal-event-form" onSubmit={handleSubmit} className="space-y-4">
-              {/* 1) 일정 구분 (기타 영농일정 vs 수시 재배작업) */}
-              <div className="space-y-2">
-                <label className="block text-[13.5px] font-extrabold text-slate-800">
-                  일정 구분 <span className="text-rose-600">*</span>
-                </label>
-                <div className="grid grid-cols-2 gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setEventCategory('GENERAL')}
-                    className={`py-2.5 px-3 rounded-xl border text-[14px] font-extrabold transition cursor-pointer ${
-                      eventCategory === 'GENERAL'
-                        ? 'bg-[#0E712F] text-white border-[#0E712F] shadow-xs'
-                        : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
-                    }`}
-                  >
-                    기타 영농일정
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setEventCategory('CROP_WORK')}
-                    className={`py-2.5 px-3 rounded-xl border text-[14px] font-extrabold transition cursor-pointer ${
-                      eventCategory === 'CROP_WORK'
-                        ? 'bg-[#0E712F] text-white border-[#0E712F] shadow-xs'
-                        : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
-                    }`}
-                  >
-                    수시 재배작업
-                  </button>
-                </div>
-                {eventCategory === 'CROP_WORK' && (
-                  <div className="rounded-xl bg-amber-50 border border-amber-200 px-3 py-2 text-[12.5px] font-semibold text-amber-900 leading-relaxed">
-                    정기 생육단계 작업(시비·방제·수확 등)은 캘린더의 기존 일정을 눌러 기록해 주세요.
-                    이곳에 등록한 수시 작업은 선택한 작물의 작업일지에도 자동 연동됩니다.
-                  </div>
-                )}
-              </div>
-
-              {/* 2) 원탭 추천 태그 + 일정명 */}
-              <div className="space-y-2">
-                <label className="block text-[13.5px] font-extrabold text-slate-800">
-                  일정명 <span className="text-rose-600">*</span>
-                </label>
-                <div className="flex flex-wrap gap-1.5">
-                  {quickTags.map((tag) => (
-                    <button
-                      key={tag}
-                      type="button"
-                      onClick={() => setTitle(tag)}
-                      className={`px-2.5 py-1 rounded-full text-[12.5px] font-bold border transition cursor-pointer inline-flex items-center gap-1 ${
-                        title === tag
-                          ? 'bg-emerald-100 border-emerald-500 text-emerald-900'
-                          : 'bg-[#F3F6F4] border-slate-200 text-slate-700 hover:bg-emerald-50'
-                      }`}
-                    >
-                      <Tag className="w-3 h-3" />
-                      <span>{tag}</span>
-                    </button>
-                  ))}
-                </div>
+            <form id="farm-journal-event-form" onSubmit={handleSubmit} className="space-y-3.5">
+              {/* 1) 제목 입력 박스 (첨부 이미지 2 상단) */}
+              <div>
                 <input
                   type="text"
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
-                  placeholder={
-                    eventCategory === 'CROP_WORK'
-                      ? '예: 태풍 대비 지주 보강, 배수로 정비'
-                      : '예: 농기계 수리, 농자재 구입, 출하'
-                  }
-                  className="w-full h-11 px-3.5 rounded-xl border border-slate-300 focus:border-[#0E712F] focus:ring-2 focus:ring-emerald-100 outline-none text-[15px] font-semibold text-slate-900"
+                  placeholder="제목"
+                  className="w-full h-[56px] px-4 rounded-[16px] border border-slate-200 focus:border-[#0E712F] focus:ring-2 focus:ring-emerald-100 outline-none text-[18px] font-bold text-[#111827] placeholder:text-slate-400"
                 />
               </div>
 
-              {/* 3) 관련 작물 */}
-              <div className="space-y-1.5">
-                <label className="block text-[13.5px] font-extrabold text-slate-800">
-                  관련 작물 {eventCategory === 'CROP_WORK' ? '(선택 권장)' : '(선택)'}
-                </label>
-                <select
-                  value={relatedRequestNo}
-                  onChange={(e) => setRelatedRequestNo(e.target.value)}
-                  className="w-full h-11 px-3.5 rounded-xl border border-slate-300 focus:border-[#0E712F] outline-none bg-white text-[14.5px] font-semibold text-slate-900"
-                >
-                  <option value="">해당 없음 (농장 공통 / 기타)</option>
-                  {cropOptions.map((cp) => (
-                    <option key={cp.request_no} value={cp.request_no}>
-                      {cp.cropName}
-                      {cp.cultivarName ? ` (${cp.cultivarName})` : ''}
-                      {cp.farmlandTitle ? ` · ${cp.farmlandTitle}` : ''}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              {/* 4) 시작일 / 종료일 */}
-              <div className="grid grid-cols-2 gap-3">
-                <div className="space-y-1.5">
-                  <label className="block text-[13.5px] font-extrabold text-slate-800">
-                    시작일 <span className="text-rose-600">*</span>
-                  </label>
-                  <input
-                    type="date"
-                    value={startDate}
-                    onChange={(e) => setStartDate(e.target.value)}
-                    required
-                    className="w-full h-11 px-3 rounded-xl border border-slate-300 focus:border-[#0E712F] outline-none text-[14px] font-bold text-slate-900 bg-white"
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <label className="block text-[13.5px] font-extrabold text-slate-800">
-                    종료일 <span className="text-slate-400 font-semibold">(선택)</span>
-                  </label>
-                  <input
-                    type="date"
-                    value={endDate}
-                    min={startDate}
-                    onChange={(e) => setEndDate(e.target.value)}
-                    className="w-full h-11 px-3 rounded-xl border border-slate-300 focus:border-[#0E712F] outline-none text-[14px] font-bold text-slate-900 bg-white"
-                  />
-                </div>
-              </div>
-
-              {/* 5) 시간 / 진행 상태 */}
-              <div className="grid grid-cols-2 gap-3">
-                <div className="space-y-1.5">
-                  <label className="block text-[13.5px] font-extrabold text-slate-800">
-                    시간 <span className="text-slate-400 font-semibold">(선택)</span>
-                  </label>
-                  <input
-                    type="time"
-                    value={eventTime}
-                    onChange={(e) => setEventTime(e.target.value)}
-                    className="w-full h-11 px-3 rounded-xl border border-slate-300 focus:border-[#0E712F] outline-none text-[14px] font-bold text-slate-900 bg-white"
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <label className="block text-[13.5px] font-extrabold text-slate-800">
-                    진행 상태
-                  </label>
-                  <div className="grid grid-cols-2 gap-1.5 h-11">
+              {/* 2) 일시 카드 + 하루 종일 토글 + 시작~종료 날짜·시간 박스 (첨부 이미지 2 1:1) */}
+              <div className="rounded-[18px] border border-slate-200 p-4 space-y-3.5 bg-white">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2.5 text-[16px] font-extrabold text-[#111827]">
+                    <Calendar className="w-5 h-5 text-[#111827]" />
+                    <span>일시</span>
+                  </div>
+                  <label className="inline-flex items-center gap-2.5 cursor-pointer select-none">
+                    <span className="text-[15px] font-bold text-[#111827]">하루 종일</span>
                     <button
                       type="button"
-                      onClick={() => setStatus('PLANNED')}
-                      className={`rounded-xl border text-[13.5px] font-extrabold cursor-pointer transition ${
-                        status === 'PLANNED'
-                          ? 'bg-slate-800 text-white border-slate-800'
-                          : 'bg-white text-slate-700 border-slate-300'
+                      role="switch"
+                      aria-checked={isAllDay}
+                      onClick={() => setIsAllDay((v) => !v)}
+                      className={`relative w-[48px] h-[27px] rounded-full transition-colors cursor-pointer ${
+                        isAllDay ? 'bg-[#0E712F]' : 'bg-[#B0B7BF]'
                       }`}
                     >
-                      예정
+                      <span
+                        className={`block w-[21px] h-[21px] rounded-full bg-white shadow-sm transition-transform ${
+                          isAllDay ? 'translate-x-[24px]' : 'translate-x-[3px]'
+                        }`}
+                      />
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => setStatus('DONE')}
-                      className={`rounded-xl border text-[13.5px] font-extrabold cursor-pointer transition ${
-                        status === 'DONE'
-                          ? 'bg-[#0E712F] text-white border-[#0E712F]'
-                          : 'bg-white text-slate-700 border-slate-300'
-                      }`}
-                    >
-                      완료
-                    </button>
+                  </label>
+                </div>
+
+                {/* 시작 ~ 종료 박스 */}
+                <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2">
+                  {/* 시작 일시 카드 */}
+                  <div className="rounded-[14px] border border-slate-200 bg-[#FAFBF9] px-2 py-2.5 text-center space-y-1.5">
+                    <div className="relative">
+                      <div className="text-[13.5px] font-bold text-[#111827] tracking-[-0.02em]">
+                        {formatDotDateWithWeekday(startDate)}
+                      </div>
+                      <input
+                        type="date"
+                        value={startDate}
+                        onChange={(e) => {
+                          const v = e.target.value;
+                          setStartDate(v);
+                          if (!endDate || endDate < v) setEndDate(v);
+                        }}
+                        aria-label="시작 날짜"
+                        className="absolute inset-0 opacity-0 w-full h-full cursor-pointer"
+                      />
+                    </div>
+                    {!isAllDay && (
+                      <div className="relative">
+                        <div className="text-[14.5px] font-extrabold text-[#111827]">
+                          {formatKoreanAmPmTime(startTime)}
+                        </div>
+                        <input
+                          type="time"
+                          value={startTime}
+                          onChange={(e) => setStartTime(e.target.value)}
+                          aria-label="시작 시간"
+                          className="absolute inset-0 opacity-0 w-full h-full cursor-pointer"
+                        />
+                      </div>
+                    )}
+                  </div>
+
+                  <span className="text-[16px] font-bold text-slate-600">~</span>
+
+                  {/* 종료 일시 카드 */}
+                  <div className="rounded-[14px] border border-slate-200 bg-[#FAFBF9] px-2 py-2.5 text-center space-y-1.5">
+                    <div className="relative">
+                      <div className="text-[13.5px] font-bold text-[#111827] tracking-[-0.02em]">
+                        {formatDotDateWithWeekday(endDate || startDate)}
+                      </div>
+                      <input
+                        type="date"
+                        value={endDate || startDate}
+                        min={startDate}
+                        onChange={(e) => setEndDate(e.target.value)}
+                        aria-label="종료 날짜"
+                        className="absolute inset-0 opacity-0 w-full h-full cursor-pointer"
+                      />
+                    </div>
+                    {!isAllDay && (
+                      <div className="relative">
+                        <div className="text-[14.5px] font-extrabold text-[#111827]">
+                          {formatKoreanAmPmTime(endTime)}
+                        </div>
+                        <input
+                          type="time"
+                          value={endTime}
+                          onChange={(e) => setEndTime(e.target.value)}
+                          aria-label="종료 시간"
+                          className="absolute inset-0 opacity-0 w-full h-full cursor-pointer"
+                        />
+                      </div>
+                    )}
                   </div>
                 </div>
               </div>
 
-              {/* 6) 앱 내 알림 설정 */}
-              <div className="space-y-1.5">
-                <label className="block text-[13.5px] font-extrabold text-slate-800">
-                  앱 내 알림 브리핑 <span className="text-slate-400 font-semibold">(선택)</span>
-                </label>
-                <select
-                  value={alarmOption}
-                  onChange={(e) => setAlarmOption(e.target.value)}
-                  className="w-full h-11 px-3.5 rounded-xl border border-slate-300 focus:border-[#0E712F] outline-none bg-white text-[14px] font-semibold text-slate-900"
-                >
-                  {Object.entries(ALARM_OPTION_LABELS).map(([k, label]) => (
-                    <option key={k} value={k}>
-                      {label}
-                    </option>
-                  ))}
-                </select>
-                <p className="text-[11.5px] font-medium text-slate-500">
-                  * 설정한 일정은 영농일지 접속 시 상단 브리핑 알림으로 안내됩니다.
-                </p>
-              </div>
-
-              {/* 7) 메모 */}
-              <div className="space-y-1.5">
-                <label className="block text-[13.5px] font-extrabold text-slate-800">메모</label>
-                <textarea
-                  rows={3}
-                  value={memo}
-                  onChange={(e) => setMemo(e.target.value)}
-                  placeholder="작업 내용, 구매 내역, 수리 업체, 특이사항 등을 자유롭게 기록하세요."
-                  className="w-full p-3.5 rounded-xl border border-slate-300 focus:border-[#0E712F] focus:ring-2 focus:ring-emerald-100 outline-none text-[14.5px] font-medium text-slate-900 resize-none"
+              {/* 3) 장소 (선택) */}
+              <div className="rounded-[16px] border border-slate-200 px-4 h-[52px] flex items-center gap-3 focus-within:border-[#0E712F] focus-within:ring-2 focus-within:ring-emerald-100 bg-white">
+                <MapPin className="w-5 h-5 text-[#111827] shrink-0" />
+                <input
+                  type="text"
+                  value={location}
+                  onChange={(e) => setLocation(e.target.value)}
+                  placeholder="장소 (선택)"
+                  className="w-full h-full outline-none text-[15.5px] font-semibold text-[#111827] placeholder:text-slate-400 bg-transparent"
                 />
               </div>
 
-              {/* 8) 사진 첨부 */}
-              <div className="space-y-2">
-                <label className="block text-[13.5px] font-extrabold text-slate-800">
-                  사진 첨부 <span className="text-slate-400 font-semibold">(선택)</span>
-                </label>
+              {/* 4) 메모 (선택) */}
+              <div className="rounded-[16px] border border-slate-200 p-4 flex items-start gap-3 focus-within:border-[#0E712F] focus-within:ring-2 focus-within:ring-emerald-100 bg-white">
+                <FileText className="w-5 h-5 text-[#111827] shrink-0 mt-0.5" />
+                <textarea
+                  rows={4}
+                  value={memo}
+                  onChange={(e) => setMemo(e.target.value)}
+                  placeholder="메모 (선택)"
+                  className="w-full outline-none text-[15.5px] font-medium text-[#111827] placeholder:text-slate-400 resize-none bg-transparent leading-relaxed"
+                />
+              </div>
+
+              {/* 5) 색상 (6색 원형 팔레트 피커 — 첨부 이미지 2 1:1) */}
+              <div className="rounded-[16px] border border-slate-200 px-4 py-3.5 flex items-center justify-between gap-3 bg-white">
+                <div className="flex items-center gap-2.5 text-[15.5px] font-extrabold text-[#111827] shrink-0">
+                  <Palette className="w-5 h-5 text-[#111827]" />
+                  <span>색상</span>
+                </div>
+                <div className="flex items-center gap-2.5 flex-wrap justify-end">
+                  {CALENDAR_PICKER_COLORS.map((c) => {
+                    const isPicked = selectedColorHex.toLowerCase() === c.hex.toLowerCase();
+                    return (
+                      <button
+                        key={c.hex}
+                        type="button"
+                        aria-label={`색상 ${c.label}`}
+                        onClick={() => setSelectedColorHex(c.hex)}
+                        className="w-8 h-8 rounded-full flex items-center justify-center transition-transform active:scale-95 cursor-pointer shadow-2xs"
+                        style={{
+                          backgroundColor: c.hex,
+                          boxShadow: isPicked ? `0 0 0 2px #fff, 0 0 0 4px ${c.hex}` : undefined,
+                        }}
+                      >
+                        {isPicked && <Check className="w-4 h-4 text-white stroke-[3]" />}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* 6) 관련 작물 연결 & 사진 첨부 (미니멀 보조 옵션) */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div className="rounded-[14px] border border-slate-200 px-3.5 h-[46px] flex items-center gap-2 bg-[#FAFBF9]">
+                  <Sprout className="w-4 h-4 text-[#0E712F] shrink-0" />
+                  <select
+                    value={relatedRequestNo}
+                    onChange={(e) => setRelatedRequestNo(e.target.value)}
+                    className="w-full h-full bg-transparent outline-none text-[13.5px] font-bold text-slate-700"
+                  >
+                    <option value="">관련 작물 (선택 · 기타)</option>
+                    {cropOptions.map((cp) => (
+                      <option key={cp.request_no} value={cp.request_no}>
+                        {cp.cropName}
+                        {cp.cultivarName ? ` (${cp.cultivarName})` : ''}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
                 {photoUrl ? (
-                  <div className="relative rounded-2xl border border-slate-200 overflow-hidden bg-slate-50">
-                    <img
-                      src={photoUrl}
-                      alt={photoName || '첨부 사진'}
-                      className="w-full max-h-[200px] object-contain"
-                    />
+                  <div className="rounded-[14px] border border-emerald-200 bg-emerald-50/70 px-3.5 h-[46px] flex items-center justify-between gap-2">
+                    <span className="text-[13px] font-bold text-emerald-900 truncate">
+                      사진 첨부됨 ({photoName || '이미지'})
+                    </span>
                     <button
                       type="button"
                       onClick={() => {
                         setPhotoUrl('');
                         setPhotoName('');
                       }}
-                      className="absolute top-2 right-2 px-2.5 py-1 rounded-full bg-slate-900/75 text-white text-[12px] font-bold cursor-pointer"
+                      className="text-[12px] font-extrabold text-rose-600 cursor-pointer shrink-0"
                     >
-                      사진 삭제
+                      삭제
                     </button>
                   </div>
                 ) : (
-                  <label className="relative flex items-center justify-center gap-2 h-12 rounded-xl border border-dashed border-[#86B898] bg-[#F5FBF7] hover:bg-[#EAF6EE] text-[#0E712F] text-[14px] font-extrabold cursor-pointer transition">
-                    <Camera className="w-4 h-4" />
-                    <span>사진 촬영 또는 앨범에서 선택</span>
+                  <label className="relative rounded-[14px] border border-slate-200 bg-[#FAFBF9] hover:bg-emerald-50/50 px-3.5 h-[46px] flex items-center justify-center gap-2 text-[13.5px] font-bold text-slate-700 cursor-pointer transition">
+                    <Camera className="w-4 h-4 text-[#0E712F]" />
+                    <span>사진 첨부 (선택)</span>
                     <input
                       type="file"
                       accept="image/*"
@@ -704,46 +728,40 @@ export const FarmJournalEventModal: React.FC<FarmJournalEventModalProps> = ({
           )}
         </div>
 
-        {/* 하단 버튼 바 */}
-        <div className="px-5 py-3.5 border-t border-slate-200 bg-white shrink-0">
+        {/* 하단 버튼 바 (첨부 이미지 2: 좌측 흰 캡슐 '취소' | 우측 짙은 그린 캡슐 '저장') */}
+        <div
+          className="px-4 py-4 border-t border-slate-100 bg-white shrink-0"
+          style={{ paddingBottom: 'max(16px, env(safe-area-inset-bottom, 16px))' }}
+        >
           {mode === 'detail' ? (
-            <div className="flex items-center gap-2">
+            <div className="grid grid-cols-2 gap-3">
+              <button
+                type="button"
+                onClick={onClose}
+                className="h-[52px] rounded-full border-[1.8px] border-[#0E712F] bg-white hover:bg-[#F3FAF5] text-[#0E712F] font-extrabold text-[17px] cursor-pointer transition"
+              >
+                목록으로
+              </button>
               <button
                 type="button"
                 disabled={isSubmitting}
                 onClick={handleToggleDoneQuick}
-                className={`flex-1 h-12 rounded-xl font-extrabold text-[14.5px] inline-flex items-center justify-center gap-1.5 cursor-pointer transition ${
+                className={`h-[52px] rounded-full font-extrabold text-[17px] inline-flex items-center justify-center gap-1.5 cursor-pointer transition ${
                   status === 'DONE'
-                    ? 'bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300'
-                    : 'bg-[#0E712F] hover:bg-[#0B5D26] text-white shadow-xs'
+                    ? 'bg-slate-200 hover:bg-slate-300 text-slate-800'
+                    : 'bg-[#0E712F] hover:bg-[#0B5D26] text-white shadow-[0_4px_12px_rgba(14,113,47,0.25)]'
                 }`}
               >
-                <CheckCircle2 className="w-4 h-4" />
-                <span>{status === 'DONE' ? '예정으로 되돌리기' : '완료 처리'}</span>
-              </button>
-              <button
-                type="button"
-                onClick={onSwitchToEdit}
-                className="h-12 px-4 rounded-xl bg-white hover:bg-slate-50 border border-slate-300 text-slate-800 font-extrabold text-[14px] inline-flex items-center gap-1.5 cursor-pointer transition"
-              >
-                <Edit3 className="w-4 h-4" />
-                <span>수정</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setIsConfirmingDelete((v) => !v)}
-                aria-label="삭제"
-                className="h-12 px-3.5 rounded-xl bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-700 font-extrabold text-[14px] inline-flex items-center justify-center cursor-pointer transition"
-              >
-                <Trash2 className="w-4 h-4" />
+                <CheckCircle2 className="w-5 h-5" />
+                <span>{status === 'DONE' ? '예정으로 변경' : '완료 처리'}</span>
               </button>
             </div>
           ) : (
-            <div className="grid grid-cols-3 gap-2">
+            <div className="grid grid-cols-2 gap-3">
               <button
                 type="button"
                 onClick={onClose}
-                className="h-12 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 font-extrabold text-[15px] cursor-pointer transition"
+                className="h-[52px] rounded-full border-[1.8px] border-[#0E712F] bg-white hover:bg-[#F3FAF5] text-[#0E712F] font-extrabold text-[17px] cursor-pointer transition"
               >
                 취소
               </button>
@@ -751,10 +769,9 @@ export const FarmJournalEventModal: React.FC<FarmJournalEventModalProps> = ({
                 type="submit"
                 form="farm-journal-event-form"
                 disabled={isSubmitting}
-                className="col-span-2 h-12 rounded-xl bg-[#0E712F] hover:bg-[#0B5D26] active:scale-[0.99] text-white font-extrabold text-[15.5px] inline-flex items-center justify-center gap-1.5 shadow-sm cursor-pointer transition disabled:opacity-60"
+                className="h-[52px] rounded-full bg-[#0E712F] hover:bg-[#0B5D26] active:scale-[0.99] text-white font-extrabold text-[17px] shadow-[0_4px_12px_rgba(14,113,47,0.25)] cursor-pointer transition disabled:opacity-60"
               >
-                <Check className="w-5 h-5 stroke-[2.6]" />
-                <span>{isSubmitting ? '저장 중...' : mode === 'edit' ? '수정 저장' : '일정 저장'}</span>
+                {isSubmitting ? '저장 중...' : '저장'}
               </button>
             </div>
           )}

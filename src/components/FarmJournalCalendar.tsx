@@ -1,31 +1,27 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
+  ArrowLeft,
   ChevronLeft,
   ChevronRight,
   Plus,
-  Search,
   Calendar as CalendarIcon,
-  List,
-  Bell,
+  Clock,
+  HelpCircle,
   CloudSun,
-  Camera,
+  MapPin,
   CheckCircle2,
   AlertTriangle,
-  Clock,
   Sprout,
-  ChevronDown,
-  ChevronUp,
-  X,
   ArrowUpRight,
+  X,
 } from 'lucide-react';
 import {
   CustomFarmJournalEventRecord,
   FarmJournalCropOption,
   FarmJournalDayWeather,
   FarmJournalUnifiedEvent,
-  addDaysYmd,
   buildMonthCalendarGrid,
-  buildWeekCalendarGrid,
+  formatKoreanAmPmTime,
   formatKoreanMonthDay,
   formatShortMdRange,
   getKstTodayYmd,
@@ -44,18 +40,134 @@ interface FarmJournalCalendarProps {
   onSelectDate: (ymd: string) => void;
   activeFilterKey: string;
   onChangeFilterKey: (key: string) => void;
+  initialSubView?: 'month' | 'day_list';
   weatherByDate?: Record<string, FarmJournalDayWeather>;
-  onOpenCropScheduleTask: (ev: FarmJournalUnifiedEvent) => void;
+  onOpenCropScheduleTask: (
+    ev: FarmJournalUnifiedEvent,
+    fromSubView: 'month' | 'day_list'
+  ) => void;
   onOpenRelatedCrop?: (requestNo: string) => void;
   onNavigateAddCrop: () => void;
   onRequestLogin: () => void;
   onCustomEventSaved: (saved: CustomFarmJournalEventRecord, isEdit: boolean) => void;
   onCustomEventDeleted: (eventId: string) => void;
-  onOpenMobileMenu?: () => void;
   onGoHome?: () => void;
 }
 
 const WEEKDAY_LABELS = ['일', '월', '화', '수', '목', '금', '토'];
+
+// 작물/기타 썸네일 아이콘 렌더러 (첨부 시안 1 좌측 아이콘 박스 1:1 구현)
+const EventThumbnailBadge: React.FC<{ ev: FarmJournalUnifiedEvent }> = ({ ev }) => {
+  const key = ev.cropFilterKey;
+
+  if (ev.source === 'CUSTOM_JOURNAL' && key === '기타') {
+    return (
+      <div
+        className="w-[46px] h-[46px] rounded-[13px] flex items-center justify-center shrink-0"
+        style={{ backgroundColor: ev.softBgHex || '#FFF8EB' }}
+      >
+        <svg viewBox="0 0 32 32" className="w-[26px] h-[26px]" fill="none">
+          <rect
+            x="5.5"
+            y="7.5"
+            width="21"
+            height="19"
+            rx="3.5"
+            stroke={ev.colorHex || '#F59E0B'}
+            strokeWidth="2.3"
+          />
+          <path
+            d="M11 4.5V9M21 4.5V9M5.5 13.5H26.5"
+            stroke={ev.colorHex || '#F59E0B'}
+            strokeWidth="2.3"
+            strokeLinecap="round"
+          />
+        </svg>
+      </div>
+    );
+  }
+
+  if (key === '배추') {
+    return (
+      <div className="w-[46px] h-[46px] rounded-[13px] bg-[#EEF7F0] flex items-center justify-center shrink-0">
+        <svg viewBox="0 0 40 40" className="w-[30px] h-[30px]" fill="none">
+          <circle cx="20" cy="21" r="13" fill="#4ADE80" />
+          <path
+            d="M12 18C12 12.5 16 9 20 9C24 9 28 12.5 28 18C28 24.5 24.5 31 20 31C15.5 31 12 24.5 12 18Z"
+            fill="#86EFAC"
+          />
+          <path
+            d="M9.5 19.5C9.5 14 13.5 11.5 16.5 14.5C18.5 16.5 18 23.5 14 27.5C11 26.5 9.5 23 9.5 19.5Z"
+            fill="#22C55E"
+          />
+          <path
+            d="M30.5 19.5C30.5 14 26.5 11.5 23.5 14.5C21.5 16.5 22 23.5 26 27.5C29 26.5 30.5 23 30.5 19.5Z"
+            fill="#16A34A"
+          />
+          <path
+            d="M20 13V28M16 17.5C17.5 18.8 18.8 20.5 20 22.5M24 17.5C22.5 18.8 21.2 20.5 20 22.5"
+            stroke="#ECFDF5"
+            strokeWidth="1.6"
+            strokeLinecap="round"
+          />
+        </svg>
+      </div>
+    );
+  }
+
+  if (key === '마늘') {
+    return (
+      <div className="w-[46px] h-[46px] rounded-[13px] bg-[#F4EFFB] flex items-center justify-center shrink-0">
+        <svg viewBox="0 0 40 40" className="w-[30px] h-[30px]" fill="none">
+          <path
+            d="M20 7C21.2 10.5 22.5 13 25.5 15.5C28.8 18.2 30.5 21.3 30.5 24.5C30.5 29.2 26 32.5 20 32.5C14 32.5 9.5 29.2 9.5 24.5C9.5 21.3 11.2 18.2 14.5 15.5C17.5 13 18.8 10.5 20 7Z"
+            fill="#EAD9E8"
+            stroke="#C4A5C8"
+            strokeWidth="1.4"
+          />
+          <path
+            d="M20 10C17.5 15.5 16 20.5 16.5 31.8M20 10C22.5 15.5 24 20.5 23.5 31.8"
+            stroke="#D1B3D4"
+            strokeWidth="1.4"
+            strokeLinecap="round"
+          />
+        </svg>
+      </div>
+    );
+  }
+
+  if (key === '오이') {
+    return (
+      <div className="w-[46px] h-[46px] rounded-[13px] bg-[#EEF5FF] flex items-center justify-center shrink-0">
+        <svg viewBox="0 0 40 40" className="w-[30px] h-[30px]" fill="none">
+          <rect
+            x="16"
+            y="7"
+            width="9"
+            height="26"
+            rx="4.5"
+            transform="rotate(28 20 20)"
+            fill="#22C55E"
+            stroke="#15803D"
+            strokeWidth="1.5"
+          />
+          <circle cx="19" cy="17" r="1.2" fill="#BBF7D0" />
+          <circle cx="22" cy="22" r="1.2" fill="#BBF7D0" />
+          <circle cx="17" cy="24" r="1.2" fill="#BBF7D0" />
+        </svg>
+      </div>
+    );
+  }
+
+  return (
+    <div
+      className="w-[46px] h-[46px] rounded-[13px] flex items-center justify-center shrink-0"
+      style={{ backgroundColor: ev.softBgHex || '#EDF7F0' }}
+    >
+      <Sprout className="w-6 h-6" style={{ color: ev.colorHex || '#0E712F' }} />
+    </div>
+  );
+};
 
 export const FarmJournalCalendar: React.FC<FarmJournalCalendarProps> = ({
   isLoggedIn,
@@ -67,6 +179,7 @@ export const FarmJournalCalendar: React.FC<FarmJournalCalendarProps> = ({
   onSelectDate,
   activeFilterKey,
   onChangeFilterKey,
+  initialSubView = 'month',
   weatherByDate,
   onOpenCropScheduleTask,
   onOpenRelatedCrop,
@@ -74,12 +187,10 @@ export const FarmJournalCalendar: React.FC<FarmJournalCalendarProps> = ({
   onRequestLogin,
   onCustomEventSaved,
   onCustomEventDeleted,
-  onOpenMobileMenu,
   onGoHome,
 }) => {
   const todayKst = useMemo(() => getKstTodayYmd(), []);
 
-  // 현재 표시 중인 연·월 (selectedDate 기준 동기화)
   const [viewYear, setViewYear] = useState<number>(() => {
     const m = /^(\d{4})-(\d{2})/.exec(selectedDate);
     return m ? Number(m[1]) : Number(todayKst.slice(0, 4));
@@ -89,25 +200,40 @@ export const FarmJournalCalendar: React.FC<FarmJournalCalendarProps> = ({
     return m ? Number(m[2]) : Number(todayKst.slice(5, 7));
   });
 
-  const [viewMode, setViewMode] = useState<'calendar' | 'list'>('calendar');
-  const [isMobileWeekCollapsed, setIsMobileWeekCollapsed] = useState(false);
-  const [isSearchOpen, setIsSearchOpen] = useState(false);
-  const [searchQuery, setSearchQuery] = useState('');
+  // 모바일 서브 뷰: 'month' (월간 캘린더 메인) | 'day_list' (특정 날짜 전체 일정 리스트 전용 페이지)
+  const [calendarSubView, setCalendarSubView] = useState<'month' | 'day_list'>(initialSubView);
   const [pcPreviewEvent, setPcPreviewEvent] = useState<FarmJournalUnifiedEvent | null>(null);
 
-  // 모달 상태
+  // 모달리스 안내창: 일정 없는 날짜 터치 시 "저장된 일정이 없습니다."
+  const [emptyDateAlertYmd, setEmptyDateAlertYmd] = useState<string | null>(null);
+  // 상단 ? 도움말 모달리스 팝업
+  const [isHelpOpen, setIsHelpOpen] = useState(false);
+
+  // 일정 추가/수정/상세 페이지 모달
   const [modalOpen, setModalOpen] = useState(false);
   const [modalMode, setModalMode] = useState<'create' | 'edit' | 'detail'>('create');
   const [modalEvent, setModalEvent] = useState<FarmJournalUnifiedEvent | null>(null);
   const [toastMsg, setToastMsg] = useState('');
 
+  useEffect(() => {
+    setCalendarSubView(initialSubView);
+  }, [initialSubView]);
+
+  useEffect(() => {
+    const m = /^(\d{4})-(\d{2})/.exec(selectedDate);
+    if (m) {
+      setViewYear(Number(m[1]));
+      setViewMonth(Number(m[2]));
+    }
+  }, [selectedDate]);
+
   const showToast = (msg: string) => {
     setToastMsg(msg);
-    setTimeout(() => setToastMsg(''), 3200);
+    setTimeout(() => setToastMsg(''), 3000);
   };
 
-  // 필터 칩 및 범례 동적 구성 (전체 · 등록 작물별 · 기타)
-  const cropFilterItems = useMemo(() => {
+  // 범례 및 필터 항목 구성 (배추 · 오이 · 마늘 · 기타 기본 + 사용자 등록 작물)
+  const legendItems = useMemo(() => {
     const map = new Map<string, { key: string; hex: string; softBg: string }>();
     cropOptions.forEach((cp) => {
       const theme = resolveCropColorTheme(cp.cropName);
@@ -125,47 +251,27 @@ export const FarmJournalCalendar: React.FC<FarmJournalCalendarProps> = ({
       }
     });
     const list = Array.from(map.values());
-    const etcTheme = resolveCropColorTheme('기타');
-    list.push(etcTheme);
+    list.push(resolveCropColorTheme('기타'));
     return list;
   }, [cropOptions, unifiedEvents]);
 
-  // 검색어 + 작물 필터 적용된 이벤트
+  // 작물 필터 적용된 이벤트
   const filteredEvents = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
     return unifiedEvents.filter((ev) => {
       if (activeFilterKey !== '전체' && ev.cropFilterKey !== activeFilterKey) {
         return false;
       }
-      if (q) {
-        const hay = [
-          ev.title,
-          ev.cropLabel,
-          ev.subLocationLabel || '',
-          ev.stageGroupName || '',
-          ev.memo || '',
-        ]
-          .join(' ')
-          .toLowerCase();
-        return hay.includes(q);
-      }
       return true;
     });
-  }, [unifiedEvents, activeFilterKey, searchQuery]);
+  }, [unifiedEvents, activeFilterKey]);
 
-  // 현재 달력 월 문자열 (YYYY-MM)
-  const viewYm = `${viewYear}-${String(viewMonth).padStart(2, '0')}`;
-
-  // 월간 그리드 & 주간 그리드
   const monthCells = useMemo(() => buildMonthCalendarGrid(viewYear, viewMonth), [viewYear, viewMonth]);
-  const weekCells = useMemo(() => buildWeekCalendarGrid(selectedDate), [selectedDate]);
 
-  // 날짜별 이벤트 맵 (렌더링 성능 최적화)
+  // 날짜별 이벤트 맵
   const eventsByDateMap = useMemo(() => {
     const map = new Map<string, FarmJournalUnifiedEvent[]>();
     const allGridDays = new Set<string>();
     monthCells.forEach((c) => allGridDays.add(c.ymd));
-    weekCells.forEach((c) => allGridDays.add(c.ymd));
     allGridDays.add(selectedDate);
 
     allGridDays.forEach((ymd) => {
@@ -175,57 +281,24 @@ export const FarmJournalCalendar: React.FC<FarmJournalCalendarProps> = ({
       }
     });
     return map;
-  }, [filteredEvents, monthCells, weekCells, selectedDate]);
+  }, [filteredEvents, monthCells, selectedDate]);
 
   // 선택된 날짜의 일정 목록
   const selectedDateEvents = useMemo(() => {
     const list = eventsByDateMap.get(selectedDate) || [];
-    // 정렬: 지연 -> 예정 -> 완료, 시간순
-    const rank = (st: string) => (st === 'OVERDUE' ? 0 : st === 'PLANNED' ? 1 : 2);
     return [...list].sort((a, b) => {
-      const rd = rank(a.status) - rank(b.status);
-      if (rd !== 0) return rd;
-      return String(a.eventTime || '99:99').localeCompare(String(b.eventTime || '99:99'));
+      const aTime = a.isAllDay ? '00:00' : a.eventTime || '09:00';
+      const bTime = b.isAllDay ? '00:00' : b.eventTime || '09:00';
+      return aTime.localeCompare(bTime);
     });
   }, [eventsByDateMap, selectedDate]);
 
-  // 월별 타임라인 목록 (목록 뷰용)
-  const currentMonthEvents = useMemo(() => {
-    const lastDay = new Date(viewYear, viewMonth, 0).getDate();
-    const monthStart = `${viewYm}-01`;
-    const monthEnd = `${viewYm}-${String(lastDay).padStart(2, '0')}`;
-    const q = searchQuery.trim();
-    const list = filteredEvents.filter((ev) => {
-      if (q) return true; // 검색 중이면 전체 기간 결과 표시
-      const end = ev.endDate && ev.endDate >= ev.startDate ? ev.endDate : ev.startDate;
-      return ev.startDate <= monthEnd && end >= monthStart;
-    });
-    return [...list].sort((a, b) => a.startDate.localeCompare(b.startDate));
-  }, [filteredEvents, viewYear, viewMonth, viewYm, searchQuery]);
-
-  // 오늘 도래한 앱 내 알림 브리핑 대상
-  const todayAlarmEvents = useMemo(() => {
-    return unifiedEvents.filter((ev) => {
-      if (ev.status === 'DONE') return false;
-      if (!ev.alarmOption || ev.alarmOption === 'NONE') return false;
-      if (ev.alarmOption === 'SAME_DAY_08') return ev.startDate === todayKst;
-      if (ev.alarmOption === 'BEFORE_1D') return addDaysYmd(ev.startDate, -1) === todayKst;
-      if (ev.alarmOption === 'BEFORE_3D') return addDaysYmd(ev.startDate, -3) === todayKst;
-      return false;
-    });
-  }, [unifiedEvents, todayKst]);
-
-  // 월 이동 핸들러
   const moveMonth = (delta: number) => {
     const dt = new Date(Date.UTC(viewYear, viewMonth - 1 + delta, 1));
     const ny = dt.getUTCFullYear();
     const nm = dt.getUTCMonth() + 1;
     setViewYear(ny);
     setViewMonth(nm);
-    const nextYm = `${ny}-${String(nm).padStart(2, '0')}`;
-    if (!selectedDate.startsWith(nextYm)) {
-      onSelectDate(`${nextYm}-01`);
-    }
   };
 
   const handleGoToday = () => {
@@ -234,9 +307,13 @@ export const FarmJournalCalendar: React.FC<FarmJournalCalendarProps> = ({
     setViewYear(ty);
     setViewMonth(tm);
     onSelectDate(todayKst);
+    setEmptyDateAlertYmd(null);
   };
 
-  const handleCellClick = (ymd: string) => {
+  // [방안 A + 규칙 4] 날짜 터치 핸들러
+  // - 일정이 1건 이상 있으면 해당 날짜 전체 리스트 페이지(day_list)로 즉시 이동 (모바일)
+  // - 일정이 0건이면 리스트 페이지로 이동하지 않고 "저장된 일정이 없습니다." 모달리스 창 출력
+  const handleDateCellClick = (ymd: string, isPcDesktop = false) => {
     const cy = Number(ymd.slice(0, 4));
     const cm = Number(ymd.slice(5, 7));
     if (cy !== viewYear || cm !== viewMonth) {
@@ -245,24 +322,46 @@ export const FarmJournalCalendar: React.FC<FarmJournalCalendarProps> = ({
     }
     onSelectDate(ymd);
     setPcPreviewEvent(null);
+
+    const dayList = filteredEvents.filter((ev) => isEventOnDate(ev, ymd));
+    if (dayList.length === 0) {
+      setEmptyDateAlertYmd(ymd);
+      return;
+    }
+
+    setEmptyDateAlertYmd(null);
+    if (!isPcDesktop) {
+      setCalendarSubView('day_list');
+      if (typeof window !== 'undefined') {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+    }
   };
 
-  const handleOpenCreateModal = () => {
+  const handleOpenCreateModal = (targetYmd?: string) => {
+    setEmptyDateAlertYmd(null);
     if (!isLoggedIn) {
       onRequestLogin();
       return;
+    }
+    if (targetYmd && targetYmd !== selectedDate) {
+      onSelectDate(targetYmd);
     }
     setModalEvent(null);
     setModalMode('create');
     setModalOpen(true);
   };
 
-  const handleEventCardClick = (ev: FarmJournalUnifiedEvent, isPcDesktop = false) => {
+  const handleEventItemClick = (
+    ev: FarmJournalUnifiedEvent,
+    fromSubView: 'month' | 'day_list',
+    isPcDesktop = false
+  ) => {
     if (ev.source === 'CROP_SCHEDULE') {
       if (isPcDesktop) {
         setPcPreviewEvent(ev);
       } else {
-        onOpenCropScheduleTask(ev);
+        onOpenCropScheduleTask(ev, fromSubView);
       }
       return;
     }
@@ -271,332 +370,95 @@ export const FarmJournalCalendar: React.FC<FarmJournalCalendarProps> = ({
     setModalOpen(true);
   };
 
-  const selectedDayWeather = weatherByDate?.[selectedDate];
-
-  // 상태 배지 렌더러
-  const renderStatusBadge = (ev: FarmJournalUnifiedEvent) => {
-    if (ev.status === 'DONE') {
-      return (
-        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[12px] font-extrabold shrink-0">
-          <CheckCircle2 className="w-3.5 h-3.5" />
-          <span>완료</span>
-        </span>
-      );
+  const formatEventTimeSubline = (ev: FarmJournalUnifiedEvent): string => {
+    if (ev.isAllDay) return '하루 종일';
+    if (ev.eventTime) {
+      const startStr = formatKoreanAmPmTime(ev.eventTime);
+      const endStr = ev.endTime ? formatKoreanAmPmTime(ev.endTime) : '';
+      return endStr && endStr !== startStr ? `${startStr} ~ ${endStr}` : startStr;
     }
-    if (ev.status === 'OVERDUE') {
-      return (
-        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-rose-100 text-rose-700 text-[12px] font-extrabold shrink-0">
-          <AlertTriangle className="w-3.5 h-3.5" />
-          <span>지연</span>
-        </span>
-      );
+    if (ev.source === 'CROP_SCHEDULE') {
+      return ev.stageGroupName ? `${ev.stageGroupName} · 재배일정` : '오전 09:00';
     }
-    return (
-      <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[12px] font-bold shrink-0">
-        예정
-      </span>
-    );
+    return '하루 종일';
   };
 
-  // 일정 카드 렌더러
-  const renderEventCard = (ev: FarmJournalUnifiedEvent, isPcDesktop = false) => {
-    const isDone = ev.status === 'DONE';
+  const selectedDayWeather = weatherByDate?.[selectedDate];
+
+  // 시안 1 스타일 일정 행 렌더러 (작물 아이콘 + 컬러 캡슐 배지 + 일정명 + 시계 시간 + >)
+  const renderScheduleRow = (
+    ev: FarmJournalUnifiedEvent,
+    fromSubView: 'month' | 'day_list',
+    isPcDesktop = false,
+    showFullMeta = false
+  ) => {
     const isSelectedPreview = isPcDesktop && pcPreviewEvent?.id === ev.id;
     return (
       <button
         key={ev.id}
         type="button"
-        onClick={() => handleEventCardClick(ev, isPcDesktop)}
-        className={`w-full text-left rounded-[16px] border px-3.5 py-3 flex items-center justify-between gap-3 transition cursor-pointer active:scale-[0.99] ${
-          isSelectedPreview
-            ? 'border-[#0E712F] bg-[#F2FBF5] ring-2 ring-emerald-200'
-            : isDone
-              ? 'border-emerald-200/80 bg-[#F7FCF9] hover:bg-[#EFF8F2]'
-              : ev.status === 'OVERDUE'
-                ? 'border-rose-200 bg-rose-50/40 hover:bg-rose-50/70'
-                : 'border-slate-200/90 bg-white hover:border-emerald-300 hover:bg-[#FAFDFB]'
+        onClick={() => handleEventItemClick(ev, fromSubView, isPcDesktop)}
+        className={`w-full text-left px-3.5 py-3 flex items-center justify-between gap-3 transition cursor-pointer active:bg-slate-50 ${
+          isSelectedPreview ? 'bg-[#EEF8F1]' : 'hover:bg-[#FAFDFB]'
         }`}
       >
-        <div className="flex items-stretch gap-3 min-w-0 flex-1">
-          {/* 좌측 작물 고유 컬러 바 */}
-          <span
-            className="w-1.5 rounded-full shrink-0 my-0.5"
-            style={{ backgroundColor: ev.colorHex }}
-          />
+        <div className="flex items-center gap-3 min-w-0 flex-1">
+          <EventThumbnailBadge ev={ev} />
           <div className="min-w-0 flex-1">
-            {/* 상단 작물명 + 다필지/단계 보조 라벨 */}
-            <div className="flex items-center gap-1.5 flex-wrap">
+            {/* 1줄: 컬러 캡슐 배지 + 굵은 일정명 */}
+            <div className="flex items-center gap-2 min-w-0">
               <span
-                className="text-[12.5px] font-extrabold tracking-[-0.02em]"
-                style={{ color: ev.colorHex }}
+                className="px-2.5 py-[2px] rounded-full text-[12px] font-extrabold text-white shrink-0 leading-snug"
+                style={{ backgroundColor: ev.colorHex }}
               >
                 {ev.cropLabel}
               </span>
-              {ev.subLocationLabel && (
-                <span className="text-[11.5px] font-semibold text-slate-500 truncate">
-                  · {ev.subLocationLabel}
+              <span className="text-[16px] font-extrabold text-[#111827] tracking-[-0.02em] truncate">
+                {ev.title}
+              </span>
+            </div>
+
+            {/* 2줄: 시계 + 시간 (및 상세 페이지일 때 장소·기간·상태 표시) */}
+            <div className="mt-1 flex items-center gap-2 text-[13.5px] font-medium text-[#6B7280] flex-wrap">
+              <span className="inline-flex items-center gap-1">
+                <Clock className="w-3.5 h-3.5 text-[#6B7280] shrink-0" />
+                <span>{formatEventTimeSubline(ev)}</span>
+              </span>
+              {ev.isMultiDay && (
+                <span className="text-[12px] font-semibold text-slate-500">
+                  ({formatShortMdRange(ev.startDate, ev.endDate)})
                 </span>
               )}
-              {ev.source === 'CUSTOM_JOURNAL' && ev.eventCategory === 'CROP_WORK' && (
-                <span className="px-1.5 py-0.2 rounded bg-amber-100 text-amber-800 text-[10.5px] font-extrabold">
-                  수시
+              {showFullMeta && ev.location && (
+                <span className="inline-flex items-center gap-0.5 text-[12.5px] text-slate-600 truncate">
+                  <MapPin className="w-3.5 h-3.5 shrink-0" />
+                  <span>{ev.location}</span>
+                </span>
+              )}
+              {showFullMeta && ev.status === 'DONE' && (
+                <span className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[11.5px] font-extrabold">
+                  <CheckCircle2 className="w-3 h-3" />
+                  완료
+                </span>
+              )}
+              {showFullMeta && ev.status === 'OVERDUE' && (
+                <span className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full bg-rose-100 text-rose-700 text-[11.5px] font-extrabold">
+                  <AlertTriangle className="w-3 h-3" />
+                  지연
                 </span>
               )}
             </div>
 
-            {/* 일정명 */}
-            <div
-              className={`mt-0.5 text-[15.5px] font-black tracking-[-0.02em] leading-snug truncate ${
-                isDone ? 'text-slate-600' : 'text-[#111827]'
-              }`}
-            >
-              {ev.title}
-            </div>
-
-            {/* 메타 정보: 기간 / 시간 / 사진 / 작업일지 작성됨 */}
-            {(ev.isMultiDay || ev.eventTime || ev.hasPhoto || ev.hasWorkLog) && (
-              <div className="mt-1 flex items-center gap-2 text-[11.5px] font-semibold text-slate-500 flex-wrap">
-                {ev.isMultiDay && (
-                  <span className="inline-flex items-center gap-0.5 text-slate-600">
-                    <CalendarIcon className="w-3 h-3" />
-                    {formatShortMdRange(ev.startDate, ev.endDate)}
-                  </span>
-                )}
-                {ev.eventTime && (
-                  <span className="inline-flex items-center gap-0.5">
-                    <Clock className="w-3 h-3" />
-                    {ev.eventTime}
-                  </span>
-                )}
-                {ev.hasPhoto && (
-                  <span className="inline-flex items-center gap-0.5 text-emerald-700">
-                    <Camera className="w-3 h-3" />
-                    사진
-                  </span>
-                )}
-                {ev.hasWorkLog && (
-                  <span className="inline-flex items-center gap-0.5 text-emerald-700 font-bold">
-                    작업기록 있음
-                  </span>
-                )}
+            {showFullMeta && ev.memo && (
+              <div className="mt-1 text-[12.5px] font-medium text-slate-500 line-clamp-1">
+                {ev.memo}
               </div>
             )}
           </div>
         </div>
 
-        {/* 우측 상태 + 화살표 */}
-        <div className="flex items-center gap-1.5 shrink-0">
-          {renderStatusBadge(ev)}
-          <ChevronRight className="w-4 h-4 text-slate-400" />
-        </div>
+        <ChevronRight className="w-5 h-5 text-[#6B7280] shrink-0" />
       </button>
-    );
-  };
-
-  // 월간/주간 캘린더 셀 도트 & 기간 바 렌더러 (모바일)
-  const renderMobileCalendarGrid = () => {
-    const activeCells = isMobileWeekCollapsed ? weekCells : monthCells;
-    return (
-      <div className="rounded-[22px] border border-slate-200/90 bg-white px-3 pt-3 pb-2.5 shadow-[0_2px_12px_rgba(0,0,0,0.03)]">
-        {/* 월 네비게이션 + 주간 접기 토글 */}
-        <div className="flex items-center justify-between px-1 pb-2.5">
-          <button
-            type="button"
-            onClick={() => moveMonth(-1)}
-            aria-label="이전 달"
-            className="w-9 h-9 rounded-full hover:bg-slate-100 flex items-center justify-center text-slate-700 cursor-pointer"
-          >
-            <ChevronLeft className="w-5 h-5" />
-          </button>
-          <div className="flex items-center gap-2">
-            <span className="text-[18px] font-black text-[#111827] tracking-[-0.03em]">
-              {viewYear}년 {viewMonth}월
-            </span>
-            <button
-              type="button"
-              onClick={() => setIsMobileWeekCollapsed((v) => !v)}
-              className="px-2 py-0.5 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 text-[11px] font-extrabold inline-flex items-center gap-0.5 cursor-pointer"
-            >
-              <span>{isMobileWeekCollapsed ? '월간 펼치기' : '주간 접기'}</span>
-              {isMobileWeekCollapsed ? (
-                <ChevronDown className="w-3 h-3" />
-              ) : (
-                <ChevronUp className="w-3 h-3" />
-              )}
-            </button>
-          </div>
-          <button
-            type="button"
-            onClick={() => moveMonth(1)}
-            aria-label="다음 달"
-            className="w-9 h-9 rounded-full hover:bg-slate-100 flex items-center justify-center text-slate-700 cursor-pointer"
-          >
-            <ChevronRight className="w-5 h-5" />
-          </button>
-        </div>
-
-        {/* 요일 헤더 */}
-        <div className="grid grid-cols-7 text-center pb-1.5 border-b border-slate-100">
-          {WEEKDAY_LABELS.map((w, idx) => (
-            <div
-              key={w}
-              className={`text-[12.5px] font-extrabold ${
-                idx === 0 ? 'text-rose-500' : idx === 6 ? 'text-blue-600' : 'text-slate-500'
-              }`}
-            >
-              {w}
-            </div>
-          ))}
-        </div>
-
-        {/* 날짜 셀 */}
-        <div className="grid grid-cols-7 gap-y-1 pt-1.5">
-          {activeCells.map((cell) => {
-            const dayEvents = eventsByDateMap.get(cell.ymd) || [];
-            const isSelected = cell.ymd === selectedDate;
-            const isToday = cell.ymd === todayKst;
-            const multiDayEvents = dayEvents.filter((e) => e.isMultiDay);
-
-            // 작물별 고유 도트 (최대 4개)
-            const uniqueDots: Array<{ color: string; allDone: boolean }> = [];
-            const seenKey = new Set<string>();
-            for (const ev of dayEvents) {
-              if (!seenKey.has(ev.cropFilterKey)) {
-                seenKey.add(ev.cropFilterKey);
-                const sameCropEvents = dayEvents.filter((x) => x.cropFilterKey === ev.cropFilterKey);
-                uniqueDots.push({
-                  color: ev.colorHex,
-                  allDone: sameCropEvents.every((x) => x.status === 'DONE'),
-                });
-              }
-              if (uniqueDots.length >= 4) break;
-            }
-
-            return (
-              <button
-                key={cell.ymd}
-                type="button"
-                onClick={() => handleCellClick(cell.ymd)}
-                className={`relative min-h-[50px] rounded-[13px] py-1 px-0.5 flex flex-col items-center justify-start transition cursor-pointer ${
-                  isSelected
-                    ? 'bg-[#0E712F] text-white shadow-[0_3px_10px_rgba(14,113,47,0.28)]'
-                    : isToday
-                      ? 'bg-[#EAF7EE] ring-[1.5px] ring-[#0E712F] text-[#0E712F]'
-                      : cell.inCurrentMonth
-                        ? 'hover:bg-slate-100/80 text-[#111827]'
-                        : 'text-slate-300'
-                }`}
-              >
-                <span
-                  className={`text-[14px] leading-tight ${
-                    isSelected || isToday ? 'font-black' : 'font-bold'
-                  } ${
-                    !isSelected && !isToday && cell.inCurrentMonth
-                      ? cell.dayOfWeek === 0
-                        ? 'text-rose-500'
-                        : cell.dayOfWeek === 6
-                          ? 'text-blue-600'
-                          : 'text-[#111827]'
-                      : ''
-                  }`}
-                >
-                  {cell.dayNum}
-                </span>
-
-                {/* 기간 일정 얇은 연속 바 */}
-                {multiDayEvents.length > 0 && (
-                  <div className="w-full px-1 mt-0.5 flex flex-col gap-[2px]">
-                    {multiDayEvents.slice(0, 1).map((me) => (
-                      <span
-                        key={me.id}
-                        className="block h-[3px] w-full rounded-full"
-                        style={{
-                          backgroundColor: isSelected ? 'rgba(255,255,255,0.85)' : me.colorHex,
-                        }}
-                      />
-                    ))}
-                  </div>
-                )}
-
-                {/* 작물별 컬러 도트 (고시인성 6px, 완료=속빈 점 / 미완료=채움 점) */}
-                {uniqueDots.length > 0 && (
-                  <div className="mt-1 flex items-center justify-center gap-[3px]">
-                    {uniqueDots.map((dot, idx) => (
-                      <span
-                        key={idx}
-                        className="w-[6px] h-[6px] rounded-full"
-                        style={
-                          isSelected
-                            ? {
-                                backgroundColor: dot.allDone ? 'transparent' : '#FFFFFF',
-                                border: '1.5px solid #FFFFFF',
-                              }
-                            : {
-                                backgroundColor: dot.allDone ? 'transparent' : dot.color,
-                                border: `1.5px solid ${dot.color}`,
-                              }
-                        }
-                      />
-                    ))}
-                  </div>
-                )}
-              </button>
-            );
-          })}
-        </div>
-      </div>
-    );
-  };
-
-  // 월간 타임라인 목록 뷰 (모바일/PC 공용)
-  const renderTimelineListView = (isPcDesktop = false) => {
-    if (currentMonthEvents.length === 0) {
-      return (
-        <div className="rounded-[20px] border border-dashed border-[#B7CFC0] bg-[#F9FBF9] p-8 text-center space-y-2.5">
-          <div className="text-[16px] font-black text-slate-800">
-            {searchQuery.trim()
-              ? `'${searchQuery.trim()}' 검색 결과가 없습니다`
-              : `${viewYear}년 ${viewMonth}월에 등록된 영농일정이 없습니다`}
-          </div>
-          <p className="text-[13.5px] font-medium text-slate-500">
-            새로운 기타 영농일정이나 수시 농작업을 추가해 보세요.
-          </p>
-        </div>
-      );
-    }
-
-    // 날짜별 그룹화
-    const grouped = new Map<string, FarmJournalUnifiedEvent[]>();
-    currentMonthEvents.forEach((ev) => {
-      const k = ev.startDate;
-      const arr = grouped.get(k) || [];
-      arr.push(ev);
-      grouped.set(k, arr);
-    });
-
-    return (
-      <div className="space-y-4">
-        {Array.from(grouped.entries()).map(([ymd, items]) => (
-          <div key={ymd} className="space-y-2">
-            <div className="flex items-center justify-between px-1">
-              <div className="flex items-center gap-2">
-                <span className="text-[14.5px] font-black text-[#111827]">
-                  {formatKoreanMonthDay(ymd)}
-                </span>
-                {ymd === todayKst && (
-                  <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[11px] font-extrabold">
-                    오늘
-                  </span>
-                )}
-              </div>
-              <span className="text-[12.5px] font-bold text-slate-500">{items.length}건</span>
-            </div>
-            <div className="space-y-2">
-              {items.map((ev) => renderEventCard(ev, isPcDesktop))}
-            </div>
-          </div>
-        ))}
-      </div>
     );
   };
 
@@ -604,395 +466,380 @@ export const FarmJournalCalendar: React.FC<FarmJournalCalendarProps> = ({
     <div className="w-full">
       {/* 저장/삭제 토스트 */}
       {toastMsg && (
-        <div className="fixed bottom-24 lg:bottom-8 left-1/2 -translate-x-1/2 z-[80] px-4 py-2.5 rounded-full bg-[#111827] text-white text-[13.5px] font-bold shadow-xl whitespace-nowrap">
+        <div className="fixed bottom-28 lg:bottom-8 left-1/2 -translate-x-1/2 z-[90] px-4 py-2.5 rounded-full bg-[#111827] text-white text-[13.5px] font-bold shadow-xl whitespace-nowrap">
           {toastMsg}
         </div>
       )}
 
-      {/* ==================== [모바일 전용 세로 레이아웃: 첨부 시안 1:1 + 보강 반영] ==================== */}
-      <div className="lg:hidden min-h-[100dvh] bg-[#F7F9F8] pb-[180px]">
-        {/* 상단 헤더 */}
-        <div className="sticky top-0 z-30 bg-white/95 backdrop-blur-xs border-b border-slate-200/80 px-4 py-3">
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              {onGoHome && (
-                <button
-                  type="button"
-                  onClick={onGoHome}
-                  aria-label="홈으로"
-                  className="w-9 h-9 rounded-full bg-[#F3F6F4] hover:bg-[#E7EFEA] flex items-center justify-center text-slate-800 cursor-pointer"
-                >
-                  <ChevronLeft className="w-5 h-5" />
-                </button>
-              )}
-              <div className="flex items-center gap-2">
-                <span className="px-3.5 py-1.5 rounded-full bg-[#0E712F] text-white text-[16px] font-black tracking-[-0.03em] shadow-xs">
-                  영농일지
-                </span>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                onClick={handleGoToday}
-                className="px-2.5 h-8 rounded-full bg-[#EFF6F1] border border-[#CBE4D3] text-[#0E712F] text-[12px] font-extrabold cursor-pointer"
-              >
-                오늘
-              </button>
-              <button
-                type="button"
-                onClick={() => setViewMode((m) => (m === 'calendar' ? 'list' : 'calendar'))}
-                aria-label="보기 방식 전환"
-                className="w-8 h-8 rounded-full bg-[#F3F6F4] text-slate-700 flex items-center justify-center cursor-pointer"
-              >
-                {viewMode === 'calendar' ? (
-                  <List className="w-4 h-4" />
-                ) : (
-                  <CalendarIcon className="w-4 h-4" />
-                )}
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setIsSearchOpen((v) => !v);
-                  if (isSearchOpen) setSearchQuery('');
-                }}
-                aria-label="일정 검색"
-                className={`w-8 h-8 rounded-full flex items-center justify-center cursor-pointer ${
-                  isSearchOpen ? 'bg-[#0E712F] text-white' : 'bg-[#F3F6F4] text-slate-700'
-                }`}
-              >
-                <Search className="w-4 h-4" />
-              </button>
-              {onOpenMobileMenu && (
-                <button
-                  type="button"
-                  onClick={onOpenMobileMenu}
-                  aria-label="전체 메뉴"
-                  className="w-8 h-8 rounded-full bg-[#F3F6F4] text-slate-800 flex items-center justify-center cursor-pointer"
-                >
-                  <svg viewBox="0 0 24 24" className="w-4 h-4" fill="none">
-                    <path
-                      d="M4 6.5H20M4 12H20M4 17.5H20"
-                      stroke="currentColor"
-                      strokeWidth="2.2"
-                      strokeLinecap="round"
-                    />
-                  </svg>
-                </button>
-              )}
-            </div>
-          </div>
-
-          {/* 검색 바 (토글 시 표시) */}
-          {isSearchOpen && (
-            <div className="mt-2.5 relative">
-              <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="일정명, 작물명, 메모로 검색..."
-                className="w-full h-10 pl-9 pr-9 rounded-xl bg-[#F3F6F4] border border-slate-200 focus:bg-white focus:border-[#0E712F] outline-none text-[14px] font-semibold text-slate-900"
-              />
-              {searchQuery && (
-                <button
-                  type="button"
-                  onClick={() => setSearchQuery('')}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 cursor-pointer"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              )}
-            </div>
-          )}
-        </div>
-
-        <div className="px-3.5 pt-3 space-y-3">
-          {/* 비로그인 안내 배너 */}
-          {!isLoggedIn && (
-            <div className="rounded-[18px] bg-emerald-50 border border-emerald-200 p-3.5 flex items-center justify-between gap-3">
-              <div className="text-[13px] font-bold text-emerald-950 leading-snug">
-                로그인하시면 내 모든 재배작물 일정과 작업기록이 영농일지에 자동 연동됩니다.
-              </div>
-              <button
-                type="button"
-                onClick={onRequestLogin}
-                className="px-3.5 py-2 rounded-full bg-[#0E712F] text-white text-[12.5px] font-extrabold shrink-0 cursor-pointer"
-              >
-                로그인
-              </button>
-            </div>
-          )}
-
-          {/* 앱 내 알림 브리핑 배너 */}
-          {todayAlarmEvents.length > 0 && (
-            <div className="rounded-[16px] bg-amber-50 border border-amber-200 px-3.5 py-2.5 flex items-start gap-2.5">
-              <Bell className="w-4 h-4 text-amber-700 mt-0.5 shrink-0" />
-              <div className="text-[13px] font-bold text-amber-950 leading-snug">
-                오늘 알림 일정 {todayAlarmEvents.length}건:{' '}
-                {todayAlarmEvents
-                  .slice(0, 2)
-                  .map((e) => e.title)
-                  .join(', ')}
-                {todayAlarmEvents.length > 2 ? ` 외 ${todayAlarmEvents.length - 2}건` : ''}
-              </div>
-            </div>
-          )}
-
-          {/* 작물별 필터 바 (전체 · 배추 · 오이 · 마늘 · 기타) */}
-          <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 no-scrollbar">
-            <button
-              type="button"
-              onClick={() => onChangeFilterKey('전체')}
-              className={`px-3.5 py-1.5 rounded-full text-[13.5px] font-extrabold whitespace-nowrap border transition cursor-pointer ${
-                activeFilterKey === '전체'
-                  ? 'bg-[#0E712F] text-white border-[#0E712F] shadow-2xs'
-                  : 'bg-white text-slate-700 border-slate-200'
-              }`}
+      {/* ==================== [모바일 전용: 1) 월간 캘린더 메인(시안 1:1) ↔ 2) 일자별 전체 리스트 전용 페이지] ==================== */}
+      <div className="lg:hidden min-h-[100dvh] bg-white pb-[120px]">
+        {calendarSubView === 'day_list' ? (
+          /* -------------------- 모바일 서브뷰 2: 선택한 날짜 전체 일정 리스트 페이지 -------------------- */
+          <div className="min-h-[100dvh] bg-[#F7F9F8] flex flex-col">
+            {/* 상단 진한 그린 바 */}
+            <div
+              className="sticky top-0 z-30 bg-[#0E712F] text-white px-4 h-[58px] flex items-center justify-between gap-2 shadow-xs"
+              style={{ paddingTop: 'env(safe-area-inset-top, 0px)' }}
             >
-              전체
-            </button>
-            {cropFilterItems.map((item) => {
-              const isSelected = activeFilterKey === item.key;
-              return (
+              <div className="flex items-center gap-2.5 min-w-0">
                 <button
-                  key={item.key}
                   type="button"
-                  onClick={() => onChangeFilterKey(item.key)}
-                  className={`px-3.5 py-1.5 rounded-full text-[13.5px] font-extrabold whitespace-nowrap border inline-flex items-center gap-1.5 transition cursor-pointer ${
-                    isSelected
-                      ? 'text-white shadow-2xs'
-                      : 'bg-white text-slate-700 border-slate-200'
-                  }`}
-                  style={
-                    isSelected
-                      ? { backgroundColor: item.hex, borderColor: item.hex }
-                      : undefined
-                  }
+                  onClick={() => setCalendarSubView('month')}
+                  aria-label="캘린더로 돌아가기"
+                  className="w-9 h-9 -ml-1 rounded-full hover:bg-white/15 flex items-center justify-center cursor-pointer transition shrink-0"
                 >
-                  <span
-                    className="w-2 h-2 rounded-full"
-                    style={{ backgroundColor: isSelected ? '#FFFFFF' : item.hex }}
-                  />
-                  <span>{item.key}</span>
+                  <ArrowLeft className="w-6 h-6 stroke-[2.3]" />
                 </button>
-              );
-            })}
+                <div className="min-w-0">
+                  <div className="text-[19px] font-extrabold tracking-[-0.02em] truncate">
+                    {formatKoreanMonthDay(selectedDate)}
+                  </div>
+                </div>
+              </div>
+              <span className="px-3 py-1 rounded-full bg-white/20 text-white text-[13px] font-extrabold shrink-0">
+                총 {selectedDateEvents.length}건
+              </span>
+            </div>
+
+            <div className="px-4 pt-4 space-y-3.5 flex-1">
+              {selectedDayWeather && (
+                <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-sky-50 border border-sky-200 text-sky-800 text-[12.5px] font-bold">
+                  <CloudSun className="w-4 h-4" />
+                  <span>예상 날씨: {selectedDayWeather.summary}</span>
+                </div>
+              )}
+
+              {selectedDateEvents.length === 0 ? (
+                <div className="rounded-[20px] bg-white border border-slate-200 p-8 text-center space-y-3">
+                  <div className="text-[16px] font-extrabold text-slate-800">
+                    저장된 일정이 없습니다.
+                  </div>
+                  <p className="text-[13px] font-medium text-slate-500">
+                    아래 버튼을 눌러 이 날짜에 새 일정을 등록해 보세요.
+                  </p>
+                </div>
+              ) : (
+                <div className="rounded-[20px] bg-white border border-slate-200/90 overflow-hidden divide-y divide-slate-100 shadow-[0_2px_10px_rgba(0,0,0,0.03)]">
+                  {selectedDateEvents.map((ev) =>
+                    renderScheduleRow(ev, 'day_list', false, true)
+                  )}
+                </div>
+              )}
+
+              <div className="pt-2">
+                <button
+                  type="button"
+                  onClick={() => handleOpenCreateModal(selectedDate)}
+                  className="w-full h-[52px] rounded-full bg-[#0E712F] hover:bg-[#0B5D26] active:scale-[0.99] text-white font-extrabold text-[17px] inline-flex items-center justify-center gap-1.5 shadow-[0_4px_14px_rgba(14,113,47,0.25)] cursor-pointer transition"
+                >
+                  <Plus className="w-5 h-5 stroke-[2.6]" />
+                  <span>일정 추가</span>
+                </button>
+              </div>
+            </div>
           </div>
+        ) : (
+          /* -------------------- 모바일 서브뷰 1: 월간 캘린더 메인 (첨부 이미지 1 1:1) -------------------- */
+          <div className="bg-white">
+            {/* 1) 상단 진한 그린 헤더 (← 캘린더 ? ) */}
+            <div
+              className="sticky top-0 z-30 bg-[#0E712F] text-white px-4 h-[58px] flex items-center justify-between gap-2 shadow-xs"
+              style={{ paddingTop: 'env(safe-area-inset-top, 0px)' }}
+            >
+              <div className="flex items-center gap-2.5">
+                {onGoHome && (
+                  <button
+                    type="button"
+                    onClick={onGoHome}
+                    aria-label="뒤로가기"
+                    className="w-9 h-9 -ml-1 rounded-full hover:bg-white/15 flex items-center justify-center cursor-pointer transition"
+                  >
+                    <ArrowLeft className="w-6 h-6 stroke-[2.3]" />
+                  </button>
+                )}
+                <CalendarIcon className="w-6 h-6 stroke-[2.1]" />
+                <h1 className="text-[21px] font-extrabold tracking-[-0.02em]">캘린더</h1>
+              </div>
 
-          {viewMode === 'list' || searchQuery.trim() ? (
-            renderTimelineListView(false)
-          ) : (
-            <>
-              {/* 월간/주간 캘린더 */}
-              {renderMobileCalendarGrid()}
+              <button
+                type="button"
+                onClick={() => setIsHelpOpen(true)}
+                aria-label="캘린더 도움말"
+                className="w-9 h-9 rounded-full hover:bg-white/15 flex items-center justify-center cursor-pointer transition"
+              >
+                <HelpCircle className="w-6 h-6 stroke-[2]" />
+              </button>
+            </div>
 
-              {/* 작물별 컬러 범례 */}
-              <div className="flex items-center justify-between gap-2 px-1 flex-wrap">
-                <div className="flex items-center gap-3 flex-wrap">
-                  {cropFilterItems.map((item) => (
+            <div className="px-4 pt-4 space-y-4">
+              {/* 비로그인 안내 배너 */}
+              {!isLoggedIn && (
+                <div className="rounded-2xl bg-emerald-50 border border-emerald-200 px-3.5 py-3 flex items-center justify-between gap-3">
+                  <div className="text-[13px] font-bold text-emerald-950 leading-snug">
+                    로그인하시면 재배일정이 자동 연동되고 개인 일정도 저장할 수 있습니다.
+                  </div>
+                  <button
+                    type="button"
+                    onClick={onRequestLogin}
+                    className="px-3.5 py-1.5 rounded-full bg-[#0E712F] text-white text-[12.5px] font-extrabold shrink-0 cursor-pointer"
+                  >
+                    로그인
+                  </button>
+                </div>
+              )}
+
+              {/* 2) 월 네비게이션 (< 2026년 12월 > 오늘) */}
+              <div className="relative flex items-center justify-center pt-0.5">
+                <div className="flex items-center gap-5">
+                  <button
+                    type="button"
+                    onClick={() => moveMonth(-1)}
+                    aria-label="이전 달"
+                    className="w-8 h-8 rounded-full hover:bg-slate-100 flex items-center justify-center text-[#111827] cursor-pointer"
+                  >
+                    <ChevronLeft className="w-5 h-5 stroke-[2.4]" />
+                  </button>
+                  <span className="text-[20px] font-black text-[#111827] tracking-[-0.03em] min-w-[116px] text-center">
+                    {viewYear}년 {viewMonth}월
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => moveMonth(1)}
+                    aria-label="다음 달"
+                    className="w-8 h-8 rounded-full hover:bg-slate-100 flex items-center justify-center text-[#111827] cursor-pointer"
+                  >
+                    <ChevronRight className="w-5 h-5 stroke-[2.4]" />
+                  </button>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={handleGoToday}
+                  className="absolute right-0 px-3.5 py-1.5 rounded-full bg-[#F2F4F3] hover:bg-[#E5EAE7] text-[#374151] text-[13px] font-bold cursor-pointer transition"
+                >
+                  오늘
+                </button>
+              </div>
+
+              {/* 3) 요일 헤더 + 월간 캘린더 그리드 */}
+              <div>
+                <div className="grid grid-cols-7 text-center pb-2.5">
+                  {WEEKDAY_LABELS.map((w, idx) => (
                     <div
-                      key={item.key}
-                      className="inline-flex items-center gap-1.5 text-[12.5px] font-bold text-slate-700"
+                      key={w}
+                      className={`text-[14px] font-extrabold ${
+                        idx === 0
+                          ? 'text-[#DC2626]'
+                          : idx === 6
+                            ? 'text-[#1D4ED8]'
+                            : 'text-[#111827]'
+                      }`}
                     >
-                      <span
-                        className="w-2.5 h-2.5 rounded-full"
-                        style={{ backgroundColor: item.hex }}
-                      />
-                      <span>{item.key}</span>
+                      {w}
                     </div>
                   ))}
                 </div>
-                <div className="inline-flex items-center gap-2 text-[11px] font-semibold text-slate-400">
-                  <span className="inline-flex items-center gap-1">
-                    <span className="w-2 h-2 rounded-full bg-slate-500" /> 예정
-                  </span>
-                  <span className="inline-flex items-center gap-1">
-                    <span className="w-2 h-2 rounded-full border-[1.5px] border-slate-500" /> 완료
-                  </span>
+
+                <div className="grid grid-cols-7 gap-y-1.5">
+                  {monthCells.map((cell) => {
+                    if (!cell.inCurrentMonth) {
+                      return <div key={cell.ymd} className="h-[48px]" />;
+                    }
+
+                    const dayEvents = eventsByDateMap.get(cell.ymd) || [];
+                    const isSelected = cell.ymd === selectedDate;
+                    const isToday = cell.ymd === todayKst;
+
+                    // 해당 날짜의 컬러 도트 최대 3개 (중복 색상 정리)
+                    const dotColors: string[] = [];
+                    for (const ev of dayEvents) {
+                      if (!dotColors.includes(ev.colorHex)) {
+                        dotColors.push(ev.colorHex);
+                      }
+                      if (dotColors.length >= 3) break;
+                    }
+
+                    return (
+                      <button
+                        key={cell.ymd}
+                        type="button"
+                        onClick={() => handleDateCellClick(cell.ymd, false)}
+                        className={`h-[48px] mx-auto w-[46px] rounded-[12px] flex flex-col items-center justify-center gap-1 transition cursor-pointer ${
+                          isSelected
+                            ? 'bg-[#0E712F] text-white shadow-[0_3px_10px_rgba(14,113,47,0.28)]'
+                            : isToday
+                              ? 'bg-[#EDF7F0] ring-1 ring-[#0E712F] text-[#0E712F]'
+                              : 'hover:bg-slate-100'
+                        }`}
+                      >
+                        <span
+                          className={`text-[17px] leading-none ${
+                            isSelected || isToday ? 'font-black' : 'font-bold'
+                          } ${
+                            !isSelected && !isToday
+                              ? cell.dayOfWeek === 0
+                                ? 'text-[#DC2626]'
+                                : cell.dayOfWeek === 6
+                                  ? 'text-[#1D4ED8]'
+                                  : 'text-[#111827]'
+                              : ''
+                          }`}
+                        >
+                          {cell.dayNum}
+                        </span>
+
+                        <div className="h-[7px] flex items-center justify-center gap-[3px]">
+                          {dotColors.map((color, idx) => (
+                            <span
+                              key={idx}
+                              className="w-[6px] h-[6px] rounded-full"
+                              style={{
+                                backgroundColor: isSelected ? '#FFFFFF' : color,
+                              }}
+                            />
+                          ))}
+                        </div>
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
 
-              {/* 구분선 + 선택 날짜 헤더 & 날씨 요약 */}
-              <div className="pt-2 border-t border-slate-200/90 space-y-2.5">
-                <div className="flex items-center justify-between gap-2 px-0.5">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <h2 className="text-[18px] font-black text-[#111827] tracking-[-0.03em]">
-                      {formatKoreanMonthDay(selectedDate)}
-                    </h2>
-                    {selectedDayWeather && (
-                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-sky-50 border border-sky-200 text-sky-800 text-[11.5px] font-bold">
-                        <CloudSun className="w-3.5 h-3.5" />
-                        <span>{selectedDayWeather.summary}</span>
-                      </span>
-                    )}
-                  </div>
-                  <span className="text-[14px] font-extrabold text-slate-500 shrink-0">
+              {/* 4) 작물별 컬러 범례 (클릭 시 필터 토글 가능) */}
+              <div className="flex items-center justify-center gap-4 flex-wrap py-1 border-b border-slate-100 pb-3">
+                {legendItems.map((item) => {
+                  const isActiveFilter = activeFilterKey === item.key;
+                  return (
+                    <button
+                      key={item.key}
+                      type="button"
+                      onClick={() =>
+                        onChangeFilterKey(isActiveFilter ? '전체' : item.key)
+                      }
+                      className={`inline-flex items-center gap-1.5 text-[13.5px] cursor-pointer px-2 py-0.5 rounded-full transition ${
+                        isActiveFilter
+                          ? 'bg-slate-100 font-black text-[#111827] ring-1 ring-slate-300'
+                          : activeFilterKey === '전체'
+                            ? 'font-bold text-[#1F2937]'
+                            : 'font-medium text-slate-400'
+                      }`}
+                    >
+                      <span
+                        className="w-3 h-3 rounded-full shrink-0"
+                        style={{ backgroundColor: item.hex }}
+                      />
+                      <span>{item.key}</span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* 5) 선택 날짜 요약 일정 카드 박스 (첨부 이미지 1 하단 카드 1:1) */}
+              <div className="rounded-[18px] border border-slate-200/90 bg-white overflow-hidden shadow-[0_2px_10px_rgba(0,0,0,0.03)]">
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (selectedDateEvents.length > 0) {
+                      setCalendarSubView('day_list');
+                      window.scrollTo({ top: 0, behavior: 'smooth' });
+                    } else {
+                      setEmptyDateAlertYmd(selectedDate);
+                    }
+                  }}
+                  className="w-full px-4 py-3 bg-[#F6F8F7] border-b border-slate-100 flex items-center justify-between cursor-pointer hover:bg-[#EEF3F0] transition"
+                >
+                  <span className="text-[16px] font-black text-[#111827] tracking-[-0.02em]">
+                    {formatKoreanMonthDay(selectedDate)}
+                  </span>
+                  <span className="text-[15px] font-extrabold text-[#111827]">
                     {selectedDateEvents.length}건
                   </span>
-                </div>
+                </button>
 
-                {/* 일정 목록 */}
                 {isLoadingEvents ? (
-                  <div className="rounded-[18px] bg-white border border-slate-200 p-6 text-center text-[13.5px] font-semibold text-slate-500">
-                    등록된 모든 작물의 영농일정을 불러오는 중입니다...
+                  <div className="p-6 text-center text-[13.5px] font-semibold text-slate-500">
+                    일정을 불러오는 중입니다...
                   </div>
                 ) : selectedDateEvents.length === 0 ? (
-                  <div className="rounded-[18px] border border-dashed border-[#B7CFC0] bg-white p-5 text-center space-y-2.5">
-                    <div className="text-[14.5px] font-extrabold text-slate-700">
-                      선택한 날짜에 등록된 일정이 없습니다.
+                  <div className="p-6 text-center space-y-2">
+                    <div className="text-[14.5px] font-bold text-slate-600">
+                      저장된 일정이 없습니다.
                     </div>
-                    {isLoggedIn && cropOptions.length === 0 ? (
-                      <div className="space-y-2">
-                        <p className="text-[12.5px] font-medium text-slate-500">
-                          재배작물을 추가하면 모든 생육단계 일정이 영농일지에 자동 연동됩니다.
-                        </p>
-                        <button
-                          type="button"
-                          onClick={onNavigateAddCrop}
-                          className="px-4 py-2 rounded-full bg-emerald-50 border border-emerald-300 text-emerald-800 text-[13px] font-extrabold cursor-pointer"
-                        >
-                          + 재배작물 추가하기
-                        </button>
-                      </div>
-                    ) : (
+                    {isLoggedIn && cropOptions.length === 0 && (
                       <button
                         type="button"
-                        onClick={handleOpenCreateModal}
-                        className="px-4 py-2 rounded-full bg-[#EFF6F1] hover:bg-[#E1EFE6] text-[#0E712F] text-[13px] font-extrabold cursor-pointer"
+                        onClick={onNavigateAddCrop}
+                        className="px-3.5 py-1.5 rounded-full bg-emerald-50 border border-emerald-200 text-[#0E712F] text-[12.5px] font-extrabold cursor-pointer"
                       >
-                        + 이 날짜에 일정 추가하기
+                        + 재배작물 추가하기
                       </button>
                     )}
                   </div>
                 ) : (
-                  <div className="space-y-2.5">
-                    {selectedDateEvents.map((ev) => renderEventCard(ev, false))}
+                  <div className="divide-y divide-slate-100">
+                    {selectedDateEvents.map((ev) =>
+                      renderScheduleRow(ev, 'month', false, false)
+                    )}
                   </div>
                 )}
               </div>
-            </>
-          )}
-        </div>
 
-        {/* 모바일 하단 고정 '+ 일정 추가' 풀와이드 그린 버튼 (하단 5탭 네비게이션 바 바로 위에 배치하여 겹침 방지) */}
-        <div
-          className="fixed inset-x-0 z-30 bg-[#F7F9F8]/95 backdrop-blur-xs border-t border-slate-200/70 px-4 py-2.5 lg:hidden"
-          style={{ bottom: 'calc(94px + env(safe-area-inset-bottom, 0px))' }}
-        >
-          <button
-            type="button"
-            onClick={handleOpenCreateModal}
-            className="w-full h-[50px] rounded-[16px] bg-[#0E712F] hover:bg-[#0B5D26] active:scale-[0.99] text-white font-black text-[16.5px] tracking-[-0.02em] inline-flex items-center justify-center gap-1.5 shadow-[0_4px_14px_rgba(14,113,47,0.28)] cursor-pointer transition"
-          >
-            <Plus className="w-5 h-5 stroke-[2.8]" />
-            <span>일정 추가</span>
-          </button>
-        </div>
-      </div>
-
-      {/* ==================== [PC / 태블릿 전용 좌·우 2단 통합 영농 캘린더] ==================== */}
-      <div className="hidden lg:block space-y-5">
-        {/* 상단 타이틀 + 필터 + 검색 + 뷰 전환 + 일정 추가 */}
-        <div className="rounded-3xl bg-white border border-slate-200/90 shadow-xs p-5 space-y-4">
-          <div className="flex items-center justify-between gap-4 flex-wrap">
-            <div className="flex items-center gap-3">
-              <div className="w-11 h-11 rounded-2xl bg-[#0E712F] text-white flex items-center justify-center shadow-xs">
-                <CalendarIcon className="w-6 h-6" />
-              </div>
-              <div>
-                <h1 className="text-[22px] font-black text-[#111827] tracking-[-0.03em]">
-                  영농일지 (농장 통합 캘린더)
-                </h1>
-                <p className="text-[13px] font-semibold text-slate-500">
-                  모든 재배작물의 생육일정·작업기록 자동 연동 및 농기계 수리·구입·출하 등 농장 전체 일정을 한눈에 관리합니다.
-                </p>
+              {/* 6) 하단 풀와이드 '+ 일정 추가' 짙은 그린 캡슐 버튼 (첨부 이미지 1 1:1) */}
+              <div className="pt-1 pb-2">
+                <button
+                  type="button"
+                  onClick={() => handleOpenCreateModal(selectedDate)}
+                  className="w-full h-[54px] rounded-full bg-[#0E712F] hover:bg-[#0B5D26] active:scale-[0.99] text-white font-extrabold text-[18px] tracking-[-0.02em] inline-flex items-center justify-center gap-1.5 shadow-[0_4px_14px_rgba(14,113,47,0.28)] cursor-pointer transition"
+                >
+                  <Plus className="w-5 h-5 stroke-[2.8]" />
+                  <span>일정 추가</span>
+                </button>
               </div>
             </div>
+          </div>
+        )}
+      </div>
 
-            <div className="flex items-center gap-2.5">
-              {/* 키워드 검색 */}
-              <div className="relative w-[220px]">
-                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                <input
-                  type="text"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="일정·작물·메모 검색"
-                  className="w-full h-10 pl-9 pr-8 rounded-xl bg-slate-50 border border-slate-200 focus:bg-white focus:border-[#0E712F] outline-none text-[13.5px] font-semibold"
-                />
-                {searchQuery && (
-                  <button
-                    type="button"
-                    onClick={() => setSearchQuery('')}
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 cursor-pointer"
-                  >
-                    <X className="w-4 h-4" />
-                  </button>
-                )}
-              </div>
-
-              {/* 캘린더 / 목록 전환 */}
-              <div className="inline-flex rounded-xl border border-slate-200 bg-slate-50 p-0.5">
-                <button
-                  type="button"
-                  onClick={() => setViewMode('calendar')}
-                  className={`px-3 h-9 rounded-lg text-[13px] font-extrabold inline-flex items-center gap-1.5 cursor-pointer transition ${
-                    viewMode === 'calendar'
-                      ? 'bg-white text-[#0E712F] shadow-2xs'
-                      : 'text-slate-600'
-                  }`}
-                >
-                  <CalendarIcon className="w-4 h-4" />
-                  <span>캘린더</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setViewMode('list')}
-                  className={`px-3 h-9 rounded-lg text-[13px] font-extrabold inline-flex items-center gap-1.5 cursor-pointer transition ${
-                    viewMode === 'list' ? 'bg-white text-[#0E712F] shadow-2xs' : 'text-slate-600'
-                  }`}
-                >
-                  <List className="w-4 h-4" />
-                  <span>목록</span>
-                </button>
-              </div>
-
-              <button
-                type="button"
-                onClick={handleOpenCreateModal}
-                className="h-10 px-4 rounded-xl bg-[#0E712F] hover:bg-[#0B5D26] text-white text-[14px] font-extrabold inline-flex items-center gap-1.5 shadow-xs cursor-pointer transition"
-              >
-                <Plus className="w-4 h-4 stroke-[2.6]" />
-                <span>일정 추가</span>
-              </button>
+      {/* ==================== [PC / 태블릿 전용 좌·우 2단 캘린더] ==================== */}
+      <div className="hidden lg:block space-y-5">
+        {/* 상단 헤더 */}
+        <div className="rounded-3xl bg-white border border-slate-200/90 shadow-xs p-5 flex items-center justify-between gap-4 flex-wrap">
+          <div className="flex items-center gap-3">
+            <div className="w-11 h-11 rounded-2xl bg-[#0E712F] text-white flex items-center justify-center shadow-xs">
+              <CalendarIcon className="w-6 h-6" />
+            </div>
+            <div>
+              <h1 className="text-[22px] font-black text-[#111827] tracking-[-0.03em]">
+                캘린더
+              </h1>
+              <p className="text-[13px] font-semibold text-slate-500">
+                내 모든 재배작물의 생육단계 일정 자동 연동 및 개인 영농 일정을 한눈에 관리합니다.
+              </p>
             </div>
           </div>
 
-          {/* 작물별 필터 바 & 알림 브리핑 */}
-          <div className="flex items-center justify-between gap-3 pt-2 border-t border-slate-100 flex-wrap">
-            <div className="flex items-center gap-2 flex-wrap">
+          <div className="flex items-center gap-3 flex-wrap">
+            {/* 작물 범례 겸 필터 */}
+            <div className="flex items-center gap-1.5">
               <button
                 type="button"
                 onClick={() => onChangeFilterKey('전체')}
-                className={`px-3.5 py-1.5 rounded-full text-[13px] font-extrabold border transition cursor-pointer ${
+                className={`px-3 py-1.5 rounded-full text-[13px] font-extrabold border cursor-pointer transition ${
                   activeFilterKey === '전체'
                     ? 'bg-[#0E712F] text-white border-[#0E712F]'
-                    : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                    : 'bg-slate-50 text-slate-700 border-slate-200'
                 }`}
               >
                 전체
               </button>
-              {cropFilterItems.map((item) => {
+              {legendItems.map((item) => {
                 const isSelected = activeFilterKey === item.key;
                 return (
                   <button
                     key={item.key}
                     type="button"
-                    onClick={() => onChangeFilterKey(item.key)}
-                    className={`px-3.5 py-1.5 rounded-full text-[13px] font-extrabold border inline-flex items-center gap-1.5 transition cursor-pointer ${
+                    onClick={() => onChangeFilterKey(isSelected ? '전체' : item.key)}
+                    className={`px-3 py-1.5 rounded-full text-[13px] font-extrabold border inline-flex items-center gap-1.5 cursor-pointer transition ${
                       isSelected
                         ? 'text-white'
                         : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
@@ -1013,15 +860,14 @@ export const FarmJournalCalendar: React.FC<FarmJournalCalendarProps> = ({
               })}
             </div>
 
-            {todayAlarmEvents.length > 0 && (
-              <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-amber-50 border border-amber-200 text-amber-900 text-[12.5px] font-bold">
-                <Bell className="w-3.5 h-3.5 text-amber-700" />
-                <span>
-                  오늘 알림 {todayAlarmEvents.length}건 ({todayAlarmEvents[0].title}
-                  {todayAlarmEvents.length > 1 ? ` 외 ${todayAlarmEvents.length - 1}건` : ''})
-                </span>
-              </div>
-            )}
+            <button
+              type="button"
+              onClick={() => handleOpenCreateModal(selectedDate)}
+              className="h-10 px-5 rounded-full bg-[#0E712F] hover:bg-[#0B5D26] text-white text-[14px] font-extrabold inline-flex items-center gap-1.5 shadow-xs cursor-pointer transition"
+            >
+              <Plus className="w-4 h-4 stroke-[2.6]" />
+              <span>일정 추가</span>
+            </button>
           </div>
         </div>
 
@@ -1029,253 +875,313 @@ export const FarmJournalCalendar: React.FC<FarmJournalCalendarProps> = ({
         {!isLoggedIn && (
           <div className="rounded-2xl bg-emerald-50 border border-emerald-200 px-5 py-4 flex items-center justify-between gap-4">
             <div className="text-[14.5px] font-bold text-emerald-950">
-              로그인하시면 등록된 모든 재배작물의 생육일정과 작업기록이 영농일지 캘린더에 자동으로 연동됩니다.
+              로그인하시면 등록된 모든 재배작물의 생육일정이 캘린더에 자동 연동되며 개인 일정도 저장할 수 있습니다.
             </div>
             <button
               type="button"
               onClick={onRequestLogin}
-              className="px-5 py-2.5 rounded-xl bg-[#0E712F] hover:bg-[#0B5D26] text-white text-[14px] font-extrabold cursor-pointer shrink-0"
+              className="px-5 py-2.5 rounded-full bg-[#0E712F] hover:bg-[#0B5D26] text-white text-[14px] font-extrabold cursor-pointer shrink-0"
             >
               로그인하기
             </button>
           </div>
         )}
 
-        {/* 본문: 목록 뷰 또는 좌(캘린더) · 우(선택일 상세) 2단 분할 */}
-        {viewMode === 'list' || searchQuery.trim() ? (
-          <div className="rounded-3xl bg-white border border-slate-200/90 shadow-xs p-6">
-            {renderTimelineListView(true)}
-          </div>
-        ) : (
-          <div className="grid grid-cols-12 gap-5 items-start">
-            {/* 좌측 7컬럼: 넓은 월간 캘린더 */}
-            <div className="col-span-7 xl:col-span-8 rounded-3xl bg-white border border-slate-200/90 shadow-xs p-5">
-              {/* 월 네비게이션 */}
-              <div className="flex items-center justify-between pb-4">
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => moveMonth(-1)}
-                    className="w-9 h-9 rounded-xl border border-slate-200 hover:bg-slate-50 flex items-center justify-center text-slate-700 cursor-pointer"
-                  >
-                    <ChevronLeft className="w-5 h-5" />
-                  </button>
-                  <h2 className="text-[21px] font-black text-[#111827] tracking-[-0.03em] px-2">
-                    {viewYear}년 {viewMonth}월
-                  </h2>
-                  <button
-                    type="button"
-                    onClick={() => moveMonth(1)}
-                    className="w-9 h-9 rounded-xl border border-slate-200 hover:bg-slate-50 flex items-center justify-center text-slate-700 cursor-pointer"
-                  >
-                    <ChevronRight className="w-5 h-5" />
-                  </button>
-                </div>
+        {/* 좌(캘린더) · 우(선택 날짜 일정 리스트) 2단 분할 */}
+        <div className="grid grid-cols-12 gap-5 items-start">
+          <div className="col-span-7 xl:col-span-8 rounded-3xl bg-white border border-slate-200/90 shadow-xs p-5">
+            <div className="flex items-center justify-between pb-4">
+              <div className="flex items-center gap-2">
                 <button
                   type="button"
-                  onClick={handleGoToday}
-                  className="px-3.5 py-1.5 rounded-xl bg-[#EFF6F1] hover:bg-[#E1EFE6] border border-[#CBE4D3] text-[#0E712F] text-[13px] font-extrabold cursor-pointer"
+                  onClick={() => moveMonth(-1)}
+                  className="w-9 h-9 rounded-xl border border-slate-200 hover:bg-slate-50 flex items-center justify-center text-slate-700 cursor-pointer"
                 >
-                  오늘 ({todayKst.slice(5).replace('-', '/')})
+                  <ChevronLeft className="w-5 h-5" />
+                </button>
+                <h2 className="text-[21px] font-black text-[#111827] tracking-[-0.03em] px-2">
+                  {viewYear}년 {viewMonth}월
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => moveMonth(1)}
+                  className="w-9 h-9 rounded-xl border border-slate-200 hover:bg-slate-50 flex items-center justify-center text-slate-700 cursor-pointer"
+                >
+                  <ChevronRight className="w-5 h-5" />
                 </button>
               </div>
+              <button
+                type="button"
+                onClick={handleGoToday}
+                className="px-4 py-1.5 rounded-full bg-[#F2F4F3] hover:bg-[#E5EAE7] text-[#374151] text-[13px] font-extrabold cursor-pointer"
+              >
+                오늘
+              </button>
+            </div>
 
-              {/* 요일 헤더 */}
-              <div className="grid grid-cols-7 border-y border-slate-200 bg-slate-50/80">
-                {WEEKDAY_LABELS.map((w, idx) => (
-                  <div
-                    key={w}
-                    className={`py-2.5 text-center text-[13px] font-extrabold ${
-                      idx === 0 ? 'text-rose-500' : idx === 6 ? 'text-blue-600' : 'text-slate-600'
+            <div className="grid grid-cols-7 border-y border-slate-200 bg-slate-50/80">
+              {WEEKDAY_LABELS.map((w, idx) => (
+                <div
+                  key={w}
+                  className={`py-2.5 text-center text-[13px] font-extrabold ${
+                    idx === 0
+                      ? 'text-[#DC2626]'
+                      : idx === 6
+                        ? 'text-[#1D4ED8]'
+                        : 'text-slate-600'
+                  }`}
+                >
+                  {w}
+                </div>
+              ))}
+            </div>
+
+            <div className="grid grid-cols-7 border-l border-slate-200">
+              {monthCells.map((cell) => {
+                const dayEvents = eventsByDateMap.get(cell.ymd) || [];
+                const isSelected = cell.ymd === selectedDate;
+                const isToday = cell.ymd === todayKst;
+                return (
+                  <button
+                    key={cell.ymd}
+                    type="button"
+                    onClick={() => handleDateCellClick(cell.ymd, true)}
+                    className={`min-h-[104px] p-1.5 border-r border-b border-slate-200 text-left flex flex-col justify-start transition cursor-pointer ${
+                      isSelected
+                        ? 'bg-[#EEF8F1] ring-2 ring-inset ring-[#0E712F]'
+                        : cell.inCurrentMonth
+                          ? 'bg-white hover:bg-slate-50/90'
+                          : 'bg-slate-50/60 text-slate-400'
                     }`}
                   >
-                    {w}
-                  </div>
-                ))}
-              </div>
-
-              {/* 날짜 그리드 */}
-              <div className="grid grid-cols-7 border-l border-slate-200">
-                {monthCells.map((cell) => {
-                  const dayEvents = eventsByDateMap.get(cell.ymd) || [];
-                  const isSelected = cell.ymd === selectedDate;
-                  const isToday = cell.ymd === todayKst;
-                  return (
-                    <button
-                      key={cell.ymd}
-                      type="button"
-                      onClick={() => handleCellClick(cell.ymd)}
-                      className={`min-h-[104px] p-1.5 border-r border-b border-slate-200 text-left flex flex-col justify-start transition cursor-pointer ${
-                        isSelected
-                          ? 'bg-[#EEF8F1] ring-2 ring-inset ring-[#0E712F]'
-                          : cell.inCurrentMonth
-                            ? 'bg-white hover:bg-slate-50/90'
-                            : 'bg-slate-50/60 text-slate-400'
-                      }`}
-                    >
-                      <div className="flex items-center justify-between w-full mb-1">
-                        <span
-                          className={`w-7 h-7 rounded-full inline-flex items-center justify-center text-[13px] ${
-                            isSelected
-                              ? 'bg-[#0E712F] text-white font-black'
-                              : isToday
-                                ? 'bg-[#DFF2E5] text-[#0E712F] font-black ring-1 ring-[#0E712F]'
-                                : cell.inCurrentMonth
-                                  ? cell.dayOfWeek === 0
-                                    ? 'text-rose-500 font-bold'
-                                    : cell.dayOfWeek === 6
-                                      ? 'text-blue-600 font-bold'
-                                      : 'text-slate-800 font-bold'
-                                  : 'text-slate-400 font-medium'
-                          }`}
-                        >
-                          {cell.dayNum}
+                    <div className="flex items-center justify-between w-full mb-1">
+                      <span
+                        className={`w-7 h-7 rounded-full inline-flex items-center justify-center text-[13px] ${
+                          isSelected
+                            ? 'bg-[#0E712F] text-white font-black'
+                            : isToday
+                              ? 'bg-[#DFF2E5] text-[#0E712F] font-black ring-1 ring-[#0E712F]'
+                              : cell.inCurrentMonth
+                                ? cell.dayOfWeek === 0
+                                  ? 'text-[#DC2626] font-bold'
+                                  : cell.dayOfWeek === 6
+                                    ? 'text-[#1D4ED8] font-bold'
+                                    : 'text-slate-800 font-bold'
+                                : 'text-slate-400 font-medium'
+                        }`}
+                      >
+                        {cell.dayNum}
+                      </span>
+                      {dayEvents.length > 0 && (
+                        <span className="text-[11px] font-extrabold text-slate-400 pr-1">
+                          {dayEvents.length}
                         </span>
-                        {dayEvents.length > 0 && (
-                          <span className="text-[11px] font-extrabold text-slate-400 pr-1">
-                            {dayEvents.length}
-                          </span>
-                        )}
-                      </div>
-
-                      {/* 셀 내 짧은 일정 칩 (최대 3개 미리보기) */}
-                      <div className="w-full space-y-1">
-                        {dayEvents.slice(0, 3).map((ev) => (
-                          <div
-                            key={ev.id}
-                            className="px-1.5 py-0.5 rounded-md text-[11px] font-bold truncate flex items-center gap-1"
-                            style={{
-                              backgroundColor: ev.status === 'DONE' ? '#ECFDF5' : ev.softBgHex,
-                              color: ev.status === 'DONE' ? '#047857' : ev.colorHex,
-                              borderLeft: `3px solid ${ev.colorHex}`,
-                            }}
-                          >
-                            {ev.status === 'DONE' && <span>✓</span>}
-                            <span className="truncate">{ev.title}</span>
-                          </div>
-                        ))}
-                        {dayEvents.length > 3 && (
-                          <div className="text-[10.5px] font-extrabold text-slate-500 pl-1">
-                            +{dayEvents.length - 3}건 더보기
-                          </div>
-                        )}
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* 우측 5컬럼: 선택 날짜 일정 목록 + 연동 재배작업 요약 프리뷰 */}
-            <div className="col-span-5 xl:col-span-4 space-y-4 sticky top-20">
-              <div className="rounded-3xl bg-white border border-slate-200/90 shadow-xs p-5 space-y-4">
-                <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-100">
-                  <div>
-                    <div className="text-[19px] font-black text-[#111827] tracking-[-0.03em]">
-                      {formatKoreanMonthDay(selectedDate)}
+                      )}
                     </div>
-                    {selectedDayWeather && (
-                      <div className="mt-1 inline-flex items-center gap-1 text-[12.5px] font-bold text-sky-700">
-                        <CloudSun className="w-4 h-4" />
-                        <span>{selectedDayWeather.summary}</span>
-                      </div>
-                    )}
-                  </div>
-                  <span className="px-2.5 py-1 rounded-full bg-slate-100 text-slate-700 text-[13px] font-extrabold">
-                    총 {selectedDateEvents.length}건
-                  </span>
-                </div>
 
-                {isLoadingEvents ? (
-                  <div className="py-10 text-center text-[13.5px] font-semibold text-slate-500">
-                    일정을 불러오는 중입니다...
-                  </div>
-                ) : selectedDateEvents.length === 0 ? (
-                  <div className="rounded-2xl border border-dashed border-[#B7CFC0] bg-[#F9FBF9] p-6 text-center space-y-3">
-                    <div className="text-[15px] font-extrabold text-slate-700">
-                      선택한 날짜에 등록된 일정이 없습니다.
+                    <div className="w-full space-y-1">
+                      {dayEvents.slice(0, 3).map((ev) => (
+                        <div
+                          key={ev.id}
+                          className="px-1.5 py-0.5 rounded-md text-[11px] font-bold truncate flex items-center gap-1"
+                          style={{
+                            backgroundColor: ev.softBgHex,
+                            color: ev.colorHex,
+                            borderLeft: `3px solid ${ev.colorHex}`,
+                          }}
+                        >
+                          <span className="truncate">{ev.title}</span>
+                        </div>
+                      ))}
+                      {dayEvents.length > 3 && (
+                        <div className="text-[10.5px] font-extrabold text-slate-500 pl-1">
+                          +{dayEvents.length - 3}건 더보기
+                        </div>
+                      )}
                     </div>
-                    {isLoggedIn && cropOptions.length === 0 ? (
-                      <button
-                        type="button"
-                        onClick={onNavigateAddCrop}
-                        className="px-4 py-2 rounded-xl bg-emerald-600 text-white text-[13px] font-extrabold cursor-pointer"
-                      >
-                        + 재배작물 추가하기
-                      </button>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={handleOpenCreateModal}
-                        className="px-4 py-2 rounded-xl bg-[#EFF6F1] hover:bg-[#E1EFE6] text-[#0E712F] text-[13.5px] font-extrabold cursor-pointer"
-                      >
-                        + 이 날짜에 일정 추가하기
-                      </button>
-                    )}
-                  </div>
-                ) : (
-                  <div className="space-y-2.5 max-h-[460px] overflow-y-auto pr-0.5">
-                    {selectedDateEvents.map((ev) => renderEventCard(ev, true))}
-                  </div>
-                )}
-
-                <button
-                  type="button"
-                  onClick={handleOpenCreateModal}
-                  className="w-full h-11 rounded-xl bg-[#0E712F] hover:bg-[#0B5D26] text-white text-[14.5px] font-extrabold inline-flex items-center justify-center gap-1.5 shadow-xs cursor-pointer transition"
-                >
-                  <Plus className="w-4 h-4 stroke-[2.6]" />
-                  <span>{formatKoreanMonthDay(selectedDate)} 일정 추가</span>
-                </button>
-              </div>
-
-              {/* PC 전용: 연동 재배작업 요약 프리뷰 카드 (바로 이동 가능) */}
-              {pcPreviewEvent && pcPreviewEvent.source === 'CROP_SCHEDULE' && (
-                <div className="rounded-3xl bg-[#F4FAF6] border border-emerald-200 shadow-xs p-5 space-y-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="inline-flex items-center gap-1.5 text-[12.5px] font-extrabold text-emerald-800">
-                      <Sprout className="w-4 h-4" />
-                      <span>자동 연동 재배작업 요약</span>
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => setPcPreviewEvent(null)}
-                      className="text-slate-400 hover:text-slate-600 cursor-pointer"
-                    >
-                      <X className="w-4 h-4" />
-                    </button>
-                  </div>
-                  <div>
-                    <div className="text-[13px] font-bold text-slate-600">
-                      {pcPreviewEvent.cropLabel}
-                      {pcPreviewEvent.subLocationLabel ? ` · ${pcPreviewEvent.subLocationLabel}` : ''}
-                      {pcPreviewEvent.stageGroupName ? ` (${pcPreviewEvent.stageGroupName})` : ''}
-                    </div>
-                    <div className="mt-0.5 text-[17px] font-black text-[#111827]">
-                      {pcPreviewEvent.title}
-                    </div>
-                  </div>
-                  {pcPreviewEvent.memo && (
-                    <p className="text-[13px] font-medium text-slate-700 bg-white rounded-xl p-3 border border-emerald-100 leading-relaxed">
-                      {pcPreviewEvent.memo}
-                    </p>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => onOpenCropScheduleTask(pcPreviewEvent)}
-                    className="w-full h-11 rounded-xl bg-white hover:bg-emerald-600 hover:text-white border border-emerald-600 text-emerald-800 text-[14px] font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer transition"
-                  >
-                    <span>재배일정 상세·작업일지 열기</span>
-                    <ArrowUpRight className="w-4 h-4" />
                   </button>
-                </div>
-              )}
+                );
+              })}
             </div>
           </div>
-        )}
+
+          <div className="col-span-5 xl:col-span-4 space-y-4 sticky top-20">
+            <div className="rounded-3xl bg-white border border-slate-200/90 shadow-xs overflow-hidden">
+              <div className="px-5 py-4 bg-[#F6F8F7] border-b border-slate-200/80 flex items-center justify-between gap-2">
+                <div>
+                  <div className="text-[18px] font-black text-[#111827] tracking-[-0.02em]">
+                    {formatKoreanMonthDay(selectedDate)}
+                  </div>
+                  {selectedDayWeather && (
+                    <div className="mt-0.5 inline-flex items-center gap-1 text-[12px] font-bold text-sky-700">
+                      <CloudSun className="w-3.5 h-3.5" />
+                      <span>{selectedDayWeather.summary}</span>
+                    </div>
+                  )}
+                </div>
+                <span className="text-[15px] font-extrabold text-[#111827]">
+                  {selectedDateEvents.length}건
+                </span>
+              </div>
+
+              {isLoadingEvents ? (
+                <div className="py-10 text-center text-[13.5px] font-semibold text-slate-500">
+                  일정을 불러오는 중입니다...
+                </div>
+              ) : selectedDateEvents.length === 0 ? (
+                <div className="p-7 text-center space-y-3">
+                  <div className="text-[15px] font-bold text-slate-600">
+                    저장된 일정이 없습니다.
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleOpenCreateModal(selectedDate)}
+                    className="px-4 py-2 rounded-full bg-[#EDF7F0] hover:bg-[#DFF1E5] text-[#0E712F] text-[13.5px] font-extrabold cursor-pointer"
+                  >
+                    + 이 날짜에 일정 추가
+                  </button>
+                </div>
+              ) : (
+                <div className="divide-y divide-slate-100 max-h-[460px] overflow-y-auto">
+                  {selectedDateEvents.map((ev) =>
+                    renderScheduleRow(ev, 'month', true, true)
+                  )}
+                </div>
+              )}
+
+              <div className="p-4 border-t border-slate-100 bg-white">
+                <button
+                  type="button"
+                  onClick={() => handleOpenCreateModal(selectedDate)}
+                  className="w-full h-11 rounded-full bg-[#0E712F] hover:bg-[#0B5D26] text-white text-[15px] font-extrabold inline-flex items-center justify-center gap-1.5 shadow-xs cursor-pointer transition"
+                >
+                  <Plus className="w-4 h-4 stroke-[2.6]" />
+                  <span>일정 추가</span>
+                </button>
+              </div>
+            </div>
+
+            {/* PC 전용: 생육단계 재배일정 요약 프리뷰 -> 세부보기 이동 */}
+            {pcPreviewEvent && pcPreviewEvent.source === 'CROP_SCHEDULE' && (
+              <div className="rounded-3xl bg-[#F4FAF6] border border-emerald-200 shadow-xs p-5 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 text-[12.5px] font-extrabold text-[#0E712F]">
+                    <Sprout className="w-4 h-4" />
+                    <span>생육단계 재배일정</span>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setPcPreviewEvent(null)}
+                    className="text-slate-400 hover:text-slate-600 cursor-pointer"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+                <div>
+                  <div className="text-[13px] font-bold text-slate-600">
+                    {pcPreviewEvent.cropLabel}
+                    {pcPreviewEvent.subLocationLabel ? ` · ${pcPreviewEvent.subLocationLabel}` : ''}
+                    {pcPreviewEvent.stageGroupName ? ` (${pcPreviewEvent.stageGroupName})` : ''}
+                  </div>
+                  <div className="mt-0.5 text-[17px] font-black text-[#111827]">
+                    {pcPreviewEvent.title}
+                  </div>
+                </div>
+                {pcPreviewEvent.memo && (
+                  <p className="text-[13px] font-medium text-slate-700 bg-white rounded-xl p-3 border border-emerald-100 leading-relaxed">
+                    {pcPreviewEvent.memo}
+                  </p>
+                )}
+                <button
+                  type="button"
+                  onClick={() => onOpenCropScheduleTask(pcPreviewEvent, 'month')}
+                  className="w-full h-11 rounded-full bg-[#0E712F] hover:bg-[#0B5D26] text-white text-[14px] font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer transition"
+                >
+                  <span>생육단계 세부보기로 이동</span>
+                  <ArrowUpRight className="w-4 h-4" />
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
       </div>
 
-      {/* 일정 추가 / 수정 / 상세 모달 */}
+      {/* ==================== [모달리스 안내창: 일정 없는 날짜 터치 시 "저장된 일정이 없습니다."] ==================== */}
+      {emptyDateAlertYmd && (
+        <div className="fixed inset-0 z-[75] pointer-events-none flex items-center justify-center p-4">
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="pointer-events-auto w-full max-w-[320px] rounded-[26px] bg-white border-2 border-[#BFD2C7] shadow-[0_24px_60px_rgba(15,23,42,0.24)] p-6 text-center space-y-4"
+          >
+            <div className="w-12 h-12 rounded-2xl bg-[#EFF8F1] border border-[#CBEAD3] text-[#0E712F] flex items-center justify-center mx-auto">
+              <CalendarIcon className="w-6 h-6" />
+            </div>
+
+            <div className="space-y-1">
+              <div className="text-[13px] font-bold text-[#0E712F]">
+                {formatKoreanMonthDay(emptyDateAlertYmd)}
+              </div>
+              <div className="text-[17px] font-black text-[#111827] tracking-[-0.02em]">
+                저장된 일정이 없습니다.
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setEmptyDateAlertYmd(null)}
+                className="py-2.5 px-3 rounded-full border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 font-extrabold text-[14px] cursor-pointer transition"
+              >
+                확인
+              </button>
+              <button
+                type="button"
+                onClick={() => handleOpenCreateModal(emptyDateAlertYmd)}
+                className="py-2.5 px-3 rounded-full bg-[#0E712F] hover:bg-[#0B5D26] text-white font-extrabold text-[14px] cursor-pointer transition"
+              >
+                + 일정 추가
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ==================== [도움말 모달리스 창 (? 버튼 클릭 시)] ==================== */}
+      {isHelpOpen && (
+        <div className="fixed inset-0 z-[75] pointer-events-none flex items-center justify-center p-4">
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="pointer-events-auto w-full max-w-[340px] rounded-[26px] bg-white border-2 border-[#BFD2C7] shadow-[0_24px_60px_rgba(15,23,42,0.24)] p-6 space-y-4"
+          >
+            <div className="flex items-center justify-between">
+              <div className="text-[17px] font-black text-[#111827]">캘린더 이용 안내</div>
+              <button
+                type="button"
+                onClick={() => setIsHelpOpen(false)}
+                className="w-8 h-8 rounded-full bg-slate-100 flex items-center justify-center text-slate-600 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <ul className="space-y-2 text-[13.5px] font-medium text-slate-700 leading-relaxed list-disc pl-4">
+              <li>등록된 모든 작물의 생육단계 재배일정이 캘린더에 자동 표시됩니다.</li>
+              <li>
+                <b>+ 일정 추가</b>로 농자재 구입·농기계 수리·개인 일정 등을 자유롭게 등록할 수 있습니다.
+              </li>
+              <li>일정이 있는 날짜를 누르면 해당 날짜 전체 목록이 열리고, 각 항목을 눌러 세부 내용을 확인할 수 있습니다.</li>
+            </ul>
+            <button
+              type="button"
+              onClick={() => setIsHelpOpen(false)}
+              className="w-full py-2.5 rounded-full bg-[#0E712F] text-white font-extrabold text-[14.5px] cursor-pointer"
+            >
+              확인
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* ==================== [일정 추가 / 수정 / 세부보기 페이지 모달] ==================== */}
       <FarmJournalEventModal
         isOpen={modalOpen}
         mode={modalMode}
@@ -1286,11 +1192,11 @@ export const FarmJournalCalendar: React.FC<FarmJournalCalendarProps> = ({
         onClose={() => setModalOpen(false)}
         onSaved={(saved, isEdit) => {
           onCustomEventSaved(saved, isEdit);
-          showToast(isEdit ? '영농일정이 수정되었습니다.' : '새 영농일정이 등록되었습니다.');
+          showToast(isEdit ? '일정이 수정되었습니다.' : '새 일정이 저장되었습니다.');
         }}
         onDeleted={(deletedId) => {
           onCustomEventDeleted(deletedId);
-          showToast('영농일정이 삭제되었습니다.');
+          showToast('일정이 삭제되었습니다.');
         }}
         onSwitchToEdit={() => setModalMode('edit')}
         onOpenRelatedCrop={onOpenRelatedCrop}

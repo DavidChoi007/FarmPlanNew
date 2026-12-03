@@ -6,6 +6,13 @@ export type FarmJournalAlarmOption = 'NONE' | 'SAME_DAY_08' | 'BEFORE_1D' | 'BEF
 
 export type FarmJournalComputedStatus = 'DONE' | 'OVERDUE' | 'PLANNED';
 
+export interface CustomEventExtraMeta {
+  is_all_day?: boolean;
+  end_time?: string; // HH:mm
+  location?: string;
+  color_hex?: string;
+}
+
 export interface CustomFarmJournalEventRecord {
   event_id: string;
   email: string;
@@ -43,15 +50,18 @@ export interface FarmJournalUnifiedEvent {
   eventCategory: FarmJournalEventCategory;
   title: string;
   cropFilterKey: string; // 예: '배추' | '오이' | '마늘' | '기타'
-  cropLabel: string; // 카드 상단 표시명 (예: '배추' 또는 '기타')
-  subLocationLabel?: string; // 동일 작물 다필지 구분용 보조 라벨 (예: '하우스 1동 · 황금배추')
+  cropLabel: string; // 배지 표시명 (예: '배추', '마늘', '기타')
+  subLocationLabel?: string; // 보조 라벨 (예: '하우스 1동 · 황금배추')
   relatedRequestNo?: string;
   scheduleItemId?: string;
   stageGroupName?: string;
   startDate: string; // YYYY-MM-DD
-  endDate: string; // YYYY-MM-DD (단일 일정이면 startDate와 동일)
+  endDate: string; // YYYY-MM-DD
   isMultiDay: boolean;
-  eventTime?: string; // HH:mm
+  isAllDay?: boolean;
+  eventTime?: string; // 시작 시간 HH:mm
+  endTime?: string; // 종료 시간 HH:mm
+  location?: string; // 장소
   alarmOption?: string;
   status: FarmJournalComputedStatus;
   rawStatus: 'PLANNED' | 'DONE';
@@ -70,7 +80,7 @@ export interface FarmJournalDayWeather {
   minTemp?: number;
   maxTemp?: number;
   rainMm?: number;
-  summary: string; // 예: '맑음 14℃' | '비 12mm · 11℃'
+  summary: string;
 }
 
 export interface CropColorTheme {
@@ -79,18 +89,28 @@ export interface CropColorTheme {
   softBg: string;
 }
 
+// 첨부 이미지 2 (일정 추가) 6색 원형 컬러 피커
+export const CALENDAR_PICKER_COLORS: Array<{ hex: string; softBg: string; label: string }> = [
+  { hex: '#0E712F', softBg: '#EDF7F0', label: '초록' },
+  { hex: '#1D56DB', softBg: '#EFF5FF', label: '파랑' },
+  { hex: '#7C3AED', softBg: '#F5F0FF', label: '보라' },
+  { hex: '#F59E0B', softBg: '#FFF8EB', label: '주황' },
+  { hex: '#F472B6', softBg: '#FDF2F8', label: '핑크' },
+  { hex: '#9CA3AF', softBg: '#F3F4F6', label: '회색' },
+];
+
 const FIXED_CROP_COLOR_MAP: Record<string, { hex: string; softBg: string }> = {
-  기타: { hex: '#EA580C', softBg: '#FFF7ED' },
-  배추: { hex: '#15803D', softBg: '#F0FDF4' },
-  가을배추: { hex: '#15803D', softBg: '#F0FDF4' },
-  봄배추: { hex: '#15803D', softBg: '#F0FDF4' },
-  오이: { hex: '#2563EB', softBg: '#EFF6FF' },
-  마늘: { hex: '#7C3AED', softBg: '#F5F3FF' },
+  기타: { hex: '#F59E0B', softBg: '#FFF8EB' },
+  배추: { hex: '#0E712F', softBg: '#EDF7F0' },
+  가을배추: { hex: '#0E712F', softBg: '#EDF7F0' },
+  봄배추: { hex: '#0E712F', softBg: '#EDF7F0' },
+  오이: { hex: '#1D56DB', softBg: '#EFF5FF' },
+  마늘: { hex: '#7C3AED', softBg: '#F5F0FF' },
   고추: { hex: '#DC2626', softBg: '#FEF2F2' },
   양파: { hex: '#0891B2', softBg: '#ECFEFF' },
   무: { hex: '#0D9488', softBg: '#F0FDFA' },
   토마토: { hex: '#E11D48', softBg: '#FFF1F2' },
-  딸기: { hex: '#DB2777', softBg: '#FDF2F8' },
+  딸기: { hex: '#F472B6', softBg: '#FDF2F8' },
   상추: { hex: '#65A30D', softBg: '#F7FEE7' },
   감자: { hex: '#B45309', softBg: '#FFFBEB' },
   고구마: { hex: '#9333EA', softBg: '#FAF5FF' },
@@ -100,15 +120,33 @@ const FIXED_CROP_COLOR_MAP: Record<string, { hex: string; softBg: string }> = {
 };
 
 const FALLBACK_CROP_COLORS: Array<{ hex: string; softBg: string }> = [
-  { hex: '#15803D', softBg: '#F0FDF4' },
-  { hex: '#2563EB', softBg: '#EFF6FF' },
-  { hex: '#7C3AED', softBg: '#F5F3FF' },
+  { hex: '#0E712F', softBg: '#EDF7F0' },
+  { hex: '#1D56DB', softBg: '#EFF5FF' },
+  { hex: '#7C3AED', softBg: '#F5F0FF' },
   { hex: '#DC2626', softBg: '#FEF2F2' },
   { hex: '#0891B2', softBg: '#ECFEFF' },
-  { hex: '#DB2777', softBg: '#FDF2F8' },
+  { hex: '#F472B6', softBg: '#FDF2F8' },
   { hex: '#0D9488', softBg: '#F0FDFA' },
   { hex: '#4F46E5', softBg: '#EEF2FF' },
 ];
+
+export function parseCustomExtraMeta(raw?: string): CustomEventExtraMeta {
+  if (!raw) return {};
+  try {
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+export function resolveSoftBgFromHex(hex: string): string {
+  const found = CALENDAR_PICKER_COLORS.find(
+    (c) => c.hex.toLowerCase() === String(hex || '').toLowerCase()
+  );
+  if (found) return found.softBg;
+  return '#F3F6F4';
+}
 
 export function normalizeCropFilterKey(rawCropName: string | undefined | null): string {
   const s = String(rawCropName || '').trim();
@@ -175,6 +213,23 @@ export function formatKoreanMonthDay(ymd: string): string {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(ymd)) return ymd;
   const [, m, d] = ymd.split('-').map(Number);
   return `${m}월 ${d}일 (${getKoreanWeekdayShort(ymd)})`;
+}
+
+export function formatDotDateWithWeekday(ymd: string): string {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(ymd)) return ymd;
+  const [y, m, d] = ymd.split('-');
+  return `${y}. ${m}. ${d} (${getKoreanWeekdayShort(ymd)})`;
+}
+
+export function formatKoreanAmPmTime(hhmm?: string): string {
+  const s = String(hhmm || '').trim();
+  const m = /^(\d{1,2}):(\d{2})$/.exec(s);
+  if (!m) return '';
+  const h = Number(m[1]);
+  const min = m[2];
+  const isPm = h >= 12;
+  const h12 = h % 12 === 0 ? 12 : h % 12;
+  return `${isPm ? '오후' : '오전'} ${String(h12).padStart(2, '0')}:${min}`;
 }
 
 export function formatShortMdRange(startYmd: string, endYmd: string): string {
