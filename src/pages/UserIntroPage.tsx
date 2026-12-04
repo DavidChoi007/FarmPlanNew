@@ -9294,23 +9294,23 @@ export default function UserIntroPage() {
                 })()}
               </div>
 
-              {/* 6. 하단 일출 산 & 푸른 농경지 풍경 이미지 + 초록 웨이브 (남는 세로 화면 끝까지 여백 없이 밀착) */}
-              <div className="relative w-full flex-1 min-h-[150px] mt-4 flex flex-col justify-end overflow-hidden">
-                {/* 상단 흰 배경에서 풍경으로 부드럽게 이어지는 페이드 오버레이 */}
+              {/* 6. 하단 일출 산 & 푸른 농경지 풍경 이미지 + 초록 웨이브 (불필요한 상단 흰 하늘 여백을 크롭해 카드 바로 아래로 밀착) */}
+              <div className="relative w-full flex-1 min-h-[128px] mt-1.5 flex flex-col justify-end overflow-hidden">
+                {/* 상단 흰 배경에서 자연스럽게 이어지는 얇은 페이드 */}
                 <div
-                  className="pointer-events-none absolute top-0 inset-x-0 h-8 bg-gradient-to-b from-white to-transparent z-10"
+                  className="pointer-events-none absolute top-0 inset-x-0 h-3.5 bg-gradient-to-b from-white to-transparent z-10"
                   aria-hidden="true"
                 />
                 <img
                   src="/images/mobile-home-bottom-landscape.jpg"
                   alt="아침 햇살이 비치는 푸른 농경지와 산 풍경"
-                  className="flex-1 w-full h-full min-h-[160px] object-cover object-bottom block pointer-events-none"
+                  className="flex-1 w-full h-full min-h-[128px] object-cover object-[center_82%] scale-[1.18] origin-bottom block pointer-events-none"
                 />
                 {/* 하단 2중 초록 웨이브 마감 (화면 최하단까지 빈 여백 0px 보장) */}
                 <svg
                   viewBox="0 0 390 46"
                   preserveAspectRatio="none"
-                  className="pointer-events-none absolute bottom-0 inset-x-0 w-full h-[38px] z-20 block"
+                  className="pointer-events-none absolute bottom-0 inset-x-0 w-full h-[36px] z-20 block"
                   aria-hidden="true"
                 >
                   <path
