@@ -8839,9 +8839,9 @@ export default function UserIntroPage() {
         {/* ==================== [탭 1: 홈 (인트로 페이지)] ==================== */}
         {activeMenu === '홈' && (
           <>
-            {/* ==================== 모바일 전용 메인 랜딩 페이지 (첨부 시안 1:1 구현 · lg:hidden) ==================== */}
+            {/* ==================== 모바일 전용 메인 랜딩 페이지 (안 A: 실용 브리핑 + 100dvh 하단 풍경 웨이브 밀착 · lg:hidden) ==================== */}
             <div
-              className="lg:hidden w-full bg-white text-[#111827] flex flex-col justify-between overflow-hidden select-none"
+              className="lg:hidden w-full min-h-[100dvh] bg-white text-[#111827] flex flex-col justify-between overflow-hidden select-none"
               style={{
                 paddingTop: isLegacyAndroidWebView
                   ? 'max(28px, env(safe-area-inset-top, 28px))'
@@ -9116,15 +9116,213 @@ export default function UserIntroPage() {
                     </button>
                   </div>
                 </div>
+
+                {/* 5. 오늘의 내 농장 브리핑 (로그인 시: 다가오는 일정·재배 현황 / 비로그인 시: 간편 로그인·시작하기) */}
+                {(() => {
+                  const todayYmd = getKstTodayYmd();
+                  const upcomingEvents = [...farmJournalUnifiedEvents]
+                    .filter((ev) => ev.status !== 'DONE' && ev.startDate >= todayYmd)
+                    .sort((a, b) => a.startDate.localeCompare(b.startDate));
+                  const nextEvent = upcomingEvents[0] || null;
+                  const activeCropCount = cloudBaeCropList.length;
+                  const todayWeekday = getWeekdayNameFromYmd(todayYmd);
+                  const [, tM, tD] = todayYmd.split('-').map(Number);
+
+                  const calcDdayBadge = (targetYmd: string) => {
+                    const diff = Math.round(
+                      (new Date(`${targetYmd}T00:00:00Z`).getTime() -
+                        new Date(`${todayYmd}T00:00:00Z`).getTime()) /
+                        86400000
+                    );
+                    if (diff <= 0) return '오늘';
+                    return `D-${diff}`;
+                  };
+
+                  return (
+                    <div className="relative z-20 px-4 mt-3.5">
+                      {loggedInUser.isLoggedIn ? (
+                        <div className="rounded-[22px] border border-[#D9E8DE] bg-[#F7FBF8] p-3.5 space-y-2.5 shadow-[0_2px_10px_rgba(14,113,47,0.05)]">
+                          {/* 상단 브리핑 타이틀 + 마이페이지 바로가기 */}
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="flex items-center gap-1.5 min-w-0">
+                              <span className="w-2 h-2 rounded-full bg-[#0E712F] shrink-0" />
+                              <span className="text-[14px] font-black text-[#111827] tracking-[-0.02em] truncate">
+                                오늘의 내 농장 브리핑
+                              </span>
+                              <span className="text-[11.5px] font-bold text-[#6B7280] shrink-0">
+                                {tM}/{tD}({todayWeekday})
+                              </span>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setMyPageTab('FARMLAND');
+                                setActiveMenu('마이페이지');
+                              }}
+                              className="text-[12px] font-extrabold text-[#0E712F] hover:underline inline-flex items-center gap-0.5 cursor-pointer shrink-0"
+                            >
+                              <span>MY 농장</span>
+                              <ChevronRight className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+
+                          {/* 다가오는 일정 1건 요약 버튼 */}
+                          {nextEvent ? (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setFarmJournalSelectedDate(nextEvent.startDate);
+                                setFarmJournalFilterKey('전체');
+                                setFarmJournalSubView('day_list');
+                                setActiveMenu('영농일지');
+                              }}
+                              className="w-full rounded-[15px] bg-white border border-[#E2ECE5] hover:border-[#0E712F] px-3 py-2.5 flex items-center justify-between gap-2.5 text-left transition cursor-pointer active:scale-[0.99]"
+                            >
+                              <div className="flex items-center gap-2 min-w-0">
+                                <span
+                                  className="px-2 py-0.5 rounded-full text-[11px] font-extrabold text-white shrink-0"
+                                  style={{ backgroundColor: nextEvent.colorHex }}
+                                >
+                                  {nextEvent.cropLabel}
+                                </span>
+                                <span className="text-[13.5px] font-extrabold text-[#111827] truncate">
+                                  {nextEvent.title}
+                                </span>
+                              </div>
+                              <div className="flex items-center gap-1.5 shrink-0">
+                                <span className="px-2 py-0.5 rounded-full bg-[#EAF7EE] text-[#0E712F] text-[11px] font-black">
+                                  {calcDdayBadge(nextEvent.startDate)}
+                                </span>
+                                <ChevronRight className="w-4 h-4 text-slate-400" />
+                              </div>
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setFarmJournalReturnContext(null);
+                                setFarmJournalSubView('month');
+                                setActiveMenu('영농일지');
+                              }}
+                              className="w-full rounded-[15px] bg-white border border-[#E2ECE5] px-3 py-2.5 flex items-center justify-between gap-2 text-left cursor-pointer"
+                            >
+                              <span className="text-[13px] font-bold text-[#4B5563]">
+                                예정된 농작업 일정이 없습니다. 캘린더에서 일정을 추가해 보세요.
+                              </span>
+                              <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
+                            </button>
+                          )}
+
+                          {/* 내 재배작물 요약 바 */}
+                          <div className="flex items-center justify-between gap-2 pt-0.5 text-[12px]">
+                            <div className="flex items-center gap-1.5 min-w-0 overflow-hidden">
+                              <span className="font-bold text-[#4B5563] shrink-0">
+                                재배 중 <b className="text-[#0E712F]">{activeCropCount}건</b>
+                              </span>
+                              {activeCropCount > 0 && (
+                                <span className="text-[#6B7280] font-medium truncate">
+                                  ·{' '}
+                                  {cloudBaeCropList
+                                    .slice(0, 3)
+                                    .map((c: any) =>
+                                      normalizeCropFilterKey(c.crop_short || c.crop_name || c.title)
+                                    )
+                                    .filter((v: string, i: number, arr: string[]) => arr.indexOf(v) === i)
+                                    .join(', ')}
+                                </span>
+                              )}
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setActiveMenu('재배일정 확인');
+                                setMobileScheduleStep('list');
+                              }}
+                              className="font-extrabold text-[#374151] hover:text-[#0E712F] shrink-0 cursor-pointer"
+                            >
+                              전체 보기 ›
+                            </button>
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="rounded-[22px] border border-[#D9E8DE] bg-[#F7FBF8] p-3.5 space-y-2.5 shadow-[0_2px_10px_rgba(14,113,47,0.05)]">
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="flex items-center gap-1.5">
+                              <span className="w-2 h-2 rounded-full bg-[#0E712F]" />
+                              <span className="text-[14px] font-black text-[#111827] tracking-[-0.02em]">
+                                내 농장 맞춤 관리 시작하기
+                              </span>
+                            </div>
+                            <span className="text-[11px] font-extrabold text-[#0E712F] bg-[#EAF7EE] px-2 py-0.5 rounded-full">
+                              무료
+                            </span>
+                          </div>
+                          <p className="text-[12.5px] font-medium text-[#4B5563] leading-snug break-keep">
+                            로그인하시면 내 재배작물 일정·기후 알림·캘린더 기록이 자동으로 연동됩니다.
+                          </p>
+                          <div className="grid grid-cols-2 gap-2 pt-0.5">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setAuthNoticeMsg(null);
+                                setShowGmailPicker(false);
+                                setAuthModalTab('LOGIN');
+                                setIsAuthModalOpen(true);
+                              }}
+                              className="h-10 rounded-full bg-[#0E712F] hover:bg-[#0B5D26] text-white text-[13.5px] font-extrabold cursor-pointer transition"
+                            >
+                              로그인
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setAuthNoticeMsg(null);
+                                setShowRoadSearchBox(false);
+                                setSignupStep(1);
+                                setAuthModalTab('SIGNUP');
+                                setIsAuthModalOpen(true);
+                              }}
+                              className="h-10 rounded-full bg-white hover:bg-[#EFF6F1] border border-[#0E712F] text-[#0E712F] text-[13.5px] font-extrabold cursor-pointer transition"
+                            >
+                              회원가입
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()}
               </div>
 
-              {/* 5. 하단 일출 산 & 푸른 농경지 풍경 이미지 */}
-              <div className="w-full mt-3 overflow-hidden">
+              {/* 6. 하단 일출 산 & 푸른 농경지 풍경 이미지 + 초록 웨이브 (남는 세로 화면 끝까지 여백 없이 밀착) */}
+              <div className="relative w-full flex-1 min-h-[150px] mt-4 flex flex-col justify-end overflow-hidden">
+                {/* 상단 흰 배경에서 풍경으로 부드럽게 이어지는 페이드 오버레이 */}
+                <div
+                  className="pointer-events-none absolute top-0 inset-x-0 h-8 bg-gradient-to-b from-white to-transparent z-10"
+                  aria-hidden="true"
+                />
                 <img
                   src="/images/mobile-home-bottom-landscape.jpg"
                   alt="아침 햇살이 비치는 푸른 농경지와 산 풍경"
-                  className="w-full h-auto object-cover block pointer-events-none"
+                  className="flex-1 w-full h-full min-h-[160px] object-cover object-bottom block pointer-events-none"
                 />
+                {/* 하단 2중 초록 웨이브 마감 (화면 최하단까지 빈 여백 0px 보장) */}
+                <svg
+                  viewBox="0 0 390 46"
+                  preserveAspectRatio="none"
+                  className="pointer-events-none absolute bottom-0 inset-x-0 w-full h-[38px] z-20 block"
+                  aria-hidden="true"
+                >
+                  <path
+                    d="M0 18 C 95 44, 240 2, 390 22 L 390 46 L 0 46 Z"
+                    fill="#34A853"
+                    fillOpacity="0.65"
+                  />
+                  <path
+                    d="M0 28 C 120 48, 260 10, 390 28 L 390 46 L 0 46 Z"
+                    fill="#0E712F"
+                  />
+                </svg>
               </div>
             </div>
 
