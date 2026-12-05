@@ -9117,162 +9117,138 @@ export default function UserIntroPage() {
                   </div>
                 </div>
 
-                {/* 5. 오늘의 내 농장 브리핑 (로그인 시: 다가오는 일정·재배 현황 / 비로그인 시: 간편 로그인·시작하기) */}
+                {/* 5. 이번 달 재배일정 미리보기 (로그인 전: 첨부 시안 1:1 + 회원가입하기 버튼 / 로그인 후: 회원가입 버튼 제거 + 높이 확장하여 실제 이번 달 맞춤 일정 표시) */}
                 {(() => {
                   const todayYmd = getKstTodayYmd();
-                  const upcomingEvents = [...farmJournalUnifiedEvents]
-                    .filter((ev) => ev.status !== 'DONE' && ev.startDate >= todayYmd)
-                    .sort((a, b) => a.startDate.localeCompare(b.startDate));
-                  const nextEvent = upcomingEvents[0] || null;
-                  const activeCropCount = cloudBaeCropList.length;
-                  const todayWeekday = getWeekdayNameFromYmd(todayYmd);
-                  const [, tM, tD] = todayYmd.split('-').map(Number);
+                  const currentYm = todayYmd.slice(0, 7);
+                  const currentMonthNum = Number(todayYmd.slice(5, 7));
 
-                  const calcDdayBadge = (targetYmd: string) => {
-                    const diff = Math.round(
-                      (new Date(`${targetYmd}T00:00:00Z`).getTime() -
-                        new Date(`${todayYmd}T00:00:00Z`).getTime()) /
-                        86400000
+                  // 로그인 후 표시할 이번 달(또는 다가오는) 실제 재배일정 최대 4건
+                  const thisMonthEvents = [...farmJournalUnifiedEvents]
+                    .filter((ev) => ev.startDate.startsWith(currentYm))
+                    .sort((a, b) => a.startDate.localeCompare(b.startDate));
+                  const upcomingFallbackEvents =
+                    thisMonthEvents.length > 0
+                      ? thisMonthEvents
+                      : [...farmJournalUnifiedEvents]
+                          .filter((ev) => ev.startDate >= todayYmd)
+                          .sort((a, b) => a.startDate.localeCompare(b.startDate));
+                  const previewEvents = upcomingFallbackEvents.slice(0, 4);
+
+                  const renderPreviewCropLineIcon = (cropKey: string) => {
+                    if (cropKey === '마늘') {
+                      return (
+                        <svg viewBox="0 0 32 32" className="w-[26px] h-[26px] shrink-0" fill="none">
+                          <path
+                            d="M16 5.5C16.8 8.8 18.2 11 21 13.2C23.8 15.4 25.5 18 25.5 20.8C25.5 24.4 21.5 26.8 16 26.8C10.5 26.8 6.5 24.4 6.5 20.8C6.5 18 8.2 15.4 11 13.2C13.8 11 15.2 8.8 16 5.5Z"
+                            stroke="#1B6B36"
+                            strokeWidth="1.9"
+                            strokeLinejoin="round"
+                          />
+                          <path
+                            d="M16 9.5C13.8 13.8 12.6 18.2 13 26.2M16 9.5C18.2 13.8 19.4 18.2 19 26.2"
+                            stroke="#1B6B36"
+                            strokeWidth="1.6"
+                            strokeLinecap="round"
+                          />
+                        </svg>
+                      );
+                    }
+                    if (cropKey === '양파') {
+                      return (
+                        <svg viewBox="0 0 32 32" className="w-[26px] h-[26px] shrink-0" fill="none">
+                          <path
+                            d="M13 7.5L15 11.2M16 5.5V11M19 7.5L17 11.2"
+                            stroke="#1B6B36"
+                            strokeWidth="1.8"
+                            strokeLinecap="round"
+                          />
+                          <path
+                            d="M16 11C10.8 11 7.5 15.2 7.5 20C7.5 24.2 11.2 27 16 27C20.8 27 24.5 24.2 24.5 20C24.5 15.2 21.2 11 16 11Z"
+                            stroke="#1B6B36"
+                            strokeWidth="1.9"
+                            strokeLinejoin="round"
+                          />
+                          <path
+                            d="M16 11.5C13.8 15 13 20.5 14 26.5M16 11.5C18.2 15 19 20.5 18 26.5"
+                            stroke="#1B6B36"
+                            strokeWidth="1.5"
+                            strokeLinecap="round"
+                          />
+                        </svg>
+                      );
+                    }
+                    if (cropKey === '배추') {
+                      return (
+                        <svg viewBox="0 0 32 32" className="w-[26px] h-[26px] shrink-0" fill="none">
+                          <circle cx="16" cy="17" r="9.5" stroke="#1B6B36" strokeWidth="1.9" />
+                          <path
+                            d="M16 9.5V24.5M12 13.5C13.5 15 14.8 16.5 16 18.2M20 13.5C18.5 15 17.2 16.5 16 18.2"
+                            stroke="#1B6B36"
+                            strokeWidth="1.6"
+                            strokeLinecap="round"
+                          />
+                        </svg>
+                      );
+                    }
+                    return (
+                      <svg viewBox="0 0 32 32" className="w-[26px] h-[26px] shrink-0" fill="none">
+                        <path
+                          d="M16 25V14M16 18.5C11 18.5 8 15 8 10.5C12.5 10.5 16 13.5 16 18.5ZM16 18.5C21 18.5 24 15 24 10.5C19.5 10.5 16 13.5 16 18.5Z"
+                          stroke="#1B6B36"
+                          strokeWidth="1.9"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        />
+                      </svg>
                     );
-                    if (diff <= 0) return '오늘';
-                    return `D-${diff}`;
                   };
 
                   return (
                     <div className="relative z-20 px-4 mt-3.5">
-                      {loggedInUser.isLoggedIn ? (
-                        <div className="rounded-[22px] border border-[#D9E8DE] bg-[#F7FBF8] p-3.5 space-y-2.5 shadow-[0_2px_10px_rgba(14,113,47,0.05)]">
-                          {/* 상단 브리핑 타이틀 + 마이페이지 바로가기 */}
-                          <div className="flex items-center justify-between gap-2">
-                            <div className="flex items-center gap-1.5 min-w-0">
-                              <span className="w-2 h-2 rounded-full bg-[#0E712F] shrink-0" />
-                              <span className="text-[14px] font-black text-[#111827] tracking-[-0.02em] truncate">
-                                오늘의 내 농장 브리핑
-                              </span>
-                              <span className="text-[11.5px] font-bold text-[#6B7280] shrink-0">
-                                {tM}/{tD}({todayWeekday})
-                              </span>
-                            </div>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setMyPageTab('FARMLAND');
-                                setActiveMenu('마이페이지');
-                              }}
-                              className="text-[12px] font-extrabold text-[#0E712F] hover:underline inline-flex items-center gap-0.5 cursor-pointer shrink-0"
-                            >
-                              <span>MY 농장</span>
-                              <ChevronRight className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
-
-                          {/* 다가오는 일정 1건 요약 버튼 */}
-                          {nextEvent ? (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setFarmJournalSelectedDate(nextEvent.startDate);
-                                setFarmJournalFilterKey('전체');
-                                setFarmJournalSubView('day_list');
-                                setActiveMenu('영농일지');
-                              }}
-                              className="w-full rounded-[15px] bg-white border border-[#E2ECE5] hover:border-[#0E712F] px-3 py-2.5 flex items-center justify-between gap-2.5 text-left transition cursor-pointer active:scale-[0.99]"
-                            >
-                              <div className="flex items-center gap-2 min-w-0">
-                                <span
-                                  className="px-2 py-0.5 rounded-full text-[11px] font-extrabold text-white shrink-0"
-                                  style={{ backgroundColor: nextEvent.colorHex }}
-                                >
-                                  {nextEvent.cropLabel}
-                                </span>
-                                <span className="text-[13.5px] font-extrabold text-[#111827] truncate">
-                                  {nextEvent.title}
-                                </span>
-                              </div>
-                              <div className="flex items-center gap-1.5 shrink-0">
-                                <span className="px-2 py-0.5 rounded-full bg-[#EAF7EE] text-[#0E712F] text-[11px] font-black">
-                                  {calcDdayBadge(nextEvent.startDate)}
-                                </span>
-                                <ChevronRight className="w-4 h-4 text-slate-400" />
-                              </div>
-                            </button>
-                          ) : (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setFarmJournalReturnContext(null);
-                                setFarmJournalSubView('month');
-                                setActiveMenu('영농일지');
-                              }}
-                              className="w-full rounded-[15px] bg-white border border-[#E2ECE5] px-3 py-2.5 flex items-center justify-between gap-2 text-left cursor-pointer"
-                            >
-                              <span className="text-[13px] font-bold text-[#4B5563]">
-                                예정된 농작업 일정이 없습니다. 캘린더에서 일정을 추가해 보세요.
-                              </span>
-                              <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
-                            </button>
-                          )}
-
-                          {/* 내 재배작물 요약 바 */}
-                          <div className="flex items-center justify-between gap-2 pt-0.5 text-[12px]">
-                            <div className="flex items-center gap-1.5 min-w-0 overflow-hidden">
-                              <span className="font-bold text-[#4B5563] shrink-0">
-                                재배 중 <b className="text-[#0E712F]">{activeCropCount}건</b>
-                              </span>
-                              {activeCropCount > 0 && (
-                                <span className="text-[#6B7280] font-medium truncate">
-                                  ·{' '}
-                                  {cloudBaeCropList
-                                    .slice(0, 3)
-                                    .map((c: any) =>
-                                      normalizeCropFilterKey(c.crop_short || c.crop_name || c.title)
-                                    )
-                                    .filter((v: string, i: number, arr: string[]) => arr.indexOf(v) === i)
-                                    .join(', ')}
-                                </span>
-                              )}
-                            </div>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setActiveMenu('재배일정 확인');
-                                setMobileScheduleStep('list');
-                              }}
-                              className="font-extrabold text-[#374151] hover:text-[#0E712F] shrink-0 cursor-pointer"
-                            >
-                              전체 보기 ›
-                            </button>
-                          </div>
-                        </div>
-                      ) : (
-                        <div className="rounded-[22px] border border-[#D9E8DE] bg-[#F7FBF8] p-3.5 space-y-2.5 shadow-[0_2px_10px_rgba(14,113,47,0.05)]">
-                          <div className="flex items-center justify-between gap-2">
-                            <div className="flex items-center gap-1.5">
-                              <span className="w-2 h-2 rounded-full bg-[#0E712F]" />
-                              <span className="text-[14px] font-black text-[#111827] tracking-[-0.02em]">
-                                내 농장 맞춤 관리 시작하기
-                              </span>
-                            </div>
-                            <span className="text-[11px] font-extrabold text-[#0E712F] bg-[#EAF7EE] px-2 py-0.5 rounded-full">
-                              무료
+                      {!loggedInUser.isLoggedIn ? (
+                        /* ---------- [로그인 전: 첨부 이미지 1:1 구현] ---------- */
+                        <div className="rounded-[24px] border border-[#C6DBC8] bg-[#F7FAF5] px-4 py-4 shadow-[0_2px_10px_rgba(14,113,47,0.04)]">
+                          {/* 상단 헤더 */}
+                          <div className="flex items-center justify-between gap-2 mb-3">
+                            <h2 className="text-[18.5px] min-[390px]:text-[19.5px] font-black text-[#0E4A22] tracking-[-0.03em]">
+                              이번 달 재배일정 미리보기
+                            </h2>
+                            <span className="px-3 py-1 rounded-full bg-[#DCEBD9] text-[#1A4D2A] text-[12.5px] font-extrabold shrink-0">
+                              {currentMonthNum}월 예시
                             </span>
                           </div>
-                          <p className="text-[12.5px] font-medium text-[#4B5563] leading-snug break-keep">
-                            로그인하시면 내 재배작물 일정·기후 알림·캘린더 기록이 자동으로 연동됩니다.
+
+                          {/* 2개 예시 일정 행 */}
+                          <div className="space-y-2">
+                            <div className="rounded-[13px] border border-[#DCE6DE] bg-white px-3.5 py-2.5 flex items-center">
+                              <div className="w-8 flex items-center justify-center shrink-0">
+                                {renderPreviewCropLineIcon('마늘')}
+                              </div>
+                              <div className="w-px h-5 bg-[#D4E0D6] mx-3 shrink-0" />
+                              <span className="text-[15.5px] font-extrabold text-[#111827] tracking-[-0.02em] truncate">
+                                마늘 · 멀칭 상태 점검
+                              </span>
+                            </div>
+
+                            <div className="rounded-[13px] border border-[#DCE6DE] bg-white px-3.5 py-2.5 flex items-center">
+                              <div className="w-8 flex items-center justify-center shrink-0">
+                                {renderPreviewCropLineIcon('양파')}
+                              </div>
+                              <div className="w-px h-5 bg-[#D4E0D6] mx-3 shrink-0" />
+                              <span className="text-[15.5px] font-extrabold text-[#111827] tracking-[-0.02em] truncate">
+                                양파 · 배수로 점검
+                              </span>
+                            </div>
+                          </div>
+
+                          {/* 안내 문구 */}
+                          <p className="mt-3 text-center text-[12.5px] min-[390px]:text-[13px] font-semibold text-[#1F2937] tracking-[-0.02em]">
+                            지역과 작물을 선택하면 맞춤 일정을 볼 수 있어요.
                           </p>
-                          <div className="grid grid-cols-2 gap-2 pt-0.5">
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setAuthNoticeMsg(null);
-                                setShowGmailPicker(false);
-                                setAuthModalTab('LOGIN');
-                                setIsAuthModalOpen(true);
-                              }}
-                              className="h-10 rounded-full bg-[#0E712F] hover:bg-[#0B5D26] text-white text-[13.5px] font-extrabold cursor-pointer transition"
-                            >
-                              로그인
-                            </button>
+
+                          {/* 하단 회원가입하기 > 버튼 */}
+                          <div className="mt-3 flex justify-center">
                             <button
                               type="button"
                               onClick={() => {
@@ -9282,9 +9258,108 @@ export default function UserIntroPage() {
                                 setAuthModalTab('SIGNUP');
                                 setIsAuthModalOpen(true);
                               }}
-                              className="h-10 rounded-full bg-white hover:bg-[#EFF6F1] border border-[#0E712F] text-[#0E712F] text-[13.5px] font-extrabold cursor-pointer transition"
+                              className="w-[74%] h-[44px] rounded-full bg-[#0E712F] hover:bg-[#0B5D26] active:scale-[0.99] text-white font-extrabold text-[16px] tracking-[-0.02em] inline-flex items-center justify-center gap-1 shadow-[0_4px_12px_rgba(14,113,47,0.24)] cursor-pointer transition"
                             >
-                              회원가입
+                              <span>회원가입하기</span>
+                              <ChevronRight className="w-4 h-4 stroke-[2.8]" />
+                            </button>
+                          </div>
+                        </div>
+                      ) : (
+                        /* ---------- [로그인 후: 회원가입 버튼 제거 + 높이 확장하여 실제 이번 달 맞춤 일정 표시] ---------- */
+                        <div className="rounded-[24px] border border-[#C6DBC8] bg-[#F7FAF5] px-4 py-4 min-h-[268px] flex flex-col justify-between shadow-[0_2px_10px_rgba(14,113,47,0.04)]">
+                          <div>
+                            {/* 상단 헤더 */}
+                            <div className="flex items-center justify-between gap-2 mb-3">
+                              <h2 className="text-[18.5px] min-[390px]:text-[19.5px] font-black text-[#0E4A22] tracking-[-0.03em]">
+                                이번 달 재배일정 미리보기
+                              </h2>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setFarmJournalReturnContext(null);
+                                  setFarmJournalSubView('month');
+                                  setActiveMenu('영농일지');
+                                }}
+                                className="px-3 py-1 rounded-full bg-[#DCEBD9] hover:bg-[#CDE2C9] text-[#1A4D2A] text-[12.5px] font-extrabold shrink-0 cursor-pointer transition"
+                              >
+                                {thisMonthEvents.length > 0
+                                  ? `${currentMonthNum}월 · ${thisMonthEvents.length}건`
+                                  : `${currentMonthNum}월 일정`}
+                              </button>
+                            </div>
+
+                            {/* 실제 이번 달 맞춤 재배일정 리스트 (최대 4건) */}
+                            {previewEvents.length > 0 ? (
+                              <div className="space-y-2.5">
+                                {previewEvents.map((ev) => {
+                                  const [, mNum, dNum] = ev.startDate.split('-').map(Number);
+                                  const isTodayEv = ev.startDate === todayYmd;
+                                  return (
+                                    <button
+                                      key={ev.id}
+                                      type="button"
+                                      onClick={() => {
+                                        setFarmJournalSelectedDate(ev.startDate);
+                                        setFarmJournalFilterKey('전체');
+                                        setFarmJournalSubView('day_list');
+                                        setActiveMenu('영농일지');
+                                      }}
+                                      className="w-full rounded-[13px] border border-[#DCE6DE] hover:border-[#0E712F] bg-white px-3.5 py-2.5 flex items-center justify-between gap-2 text-left transition cursor-pointer active:scale-[0.99]"
+                                    >
+                                      <div className="flex items-center min-w-0 flex-1">
+                                        <div className="w-7 flex items-center justify-center shrink-0">
+                                          {renderPreviewCropLineIcon(ev.cropFilterKey)}
+                                        </div>
+                                        <div className="w-px h-5 bg-[#D4E0D6] mx-2.5 shrink-0" />
+                                        <span className="text-[14.5px] font-extrabold text-[#111827] tracking-[-0.02em] truncate">
+                                          {ev.cropLabel} · {ev.title}
+                                        </span>
+                                      </div>
+                                      <div className="flex items-center gap-1 shrink-0">
+                                        <span
+                                          className={`px-2 py-0.5 rounded-full text-[11px] font-extrabold ${
+                                            isTodayEv
+                                              ? 'bg-[#0E712F] text-white'
+                                              : 'bg-[#EFF6F1] text-[#0E712F]'
+                                          }`}
+                                        >
+                                          {isTodayEv ? '오늘' : `${mNum}/${dNum}`}
+                                        </span>
+                                        <ChevronRight className="w-4 h-4 text-slate-400" />
+                                      </div>
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            ) : (
+                              <div className="rounded-[14px] border border-dashed border-[#C6DBC8] bg-white/90 px-4 py-8 text-center space-y-2">
+                                <div className="text-[14.5px] font-extrabold text-[#1F2937]">
+                                  {currentMonthNum}월에 예정된 재배일정이 없습니다.
+                                </div>
+                                <p className="text-[12.5px] font-medium text-[#4B5563]">
+                                  재배작물을 추가하거나 캘린더에 일정을 등록해 보세요.
+                                </p>
+                              </div>
+                            )}
+                          </div>
+
+                          {/* 하단 요약 바 (회원가입 버튼 대신 전체 일정 바로가기) */}
+                          <div className="mt-3 pt-2 border-t border-[#DCE8DE] flex items-center justify-between text-[12.5px]">
+                            <span className="font-bold text-[#374151]">
+                              재배 중 작물 <b className="text-[#0E712F]">{cloudBaeCropList.length}건</b>
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setFarmJournalReturnContext(null);
+                                setFarmJournalSubView('month');
+                                setActiveMenu('영농일지');
+                              }}
+                              className="font-extrabold text-[#0E712F] inline-flex items-center gap-0.5 cursor-pointer"
+                            >
+                              <span>캘린더 전체 보기</span>
+                              <ChevronRight className="w-3.5 h-3.5" />
                             </button>
                           </div>
                         </div>
@@ -9294,35 +9369,17 @@ export default function UserIntroPage() {
                 })()}
               </div>
 
-              {/* 6. 하단 일출 산 & 푸른 농경지 풍경 이미지 + 초록 웨이브 (불필요한 상단 흰 하늘 여백을 크롭해 카드 바로 아래로 밀착) */}
-              <div className="relative w-full flex-1 min-h-[128px] mt-1.5 flex flex-col justify-end overflow-hidden">
-                {/* 상단 흰 배경에서 자연스럽게 이어지는 얇은 페이드 */}
+              {/* 6. 하단 일출 산 & 푸른 농경지 풍경 이미지 (시안처럼 카드 바로 아래로 밀착, 흰 여백 0px 보장) */}
+              <div className="relative w-full flex-1 min-h-[78px] mt-2 flex flex-col justify-end overflow-hidden">
                 <div
-                  className="pointer-events-none absolute top-0 inset-x-0 h-3.5 bg-gradient-to-b from-white to-transparent z-10"
+                  className="pointer-events-none absolute top-0 inset-x-0 h-3 bg-gradient-to-b from-white to-transparent z-10"
                   aria-hidden="true"
                 />
                 <img
                   src="/images/mobile-home-bottom-landscape.jpg"
                   alt="아침 햇살이 비치는 푸른 농경지와 산 풍경"
-                  className="flex-1 w-full h-full min-h-[128px] object-cover object-[center_82%] scale-[1.18] origin-bottom block pointer-events-none"
+                  className="flex-1 w-full h-full min-h-[78px] object-cover object-[center_78%] scale-[1.15] origin-bottom block pointer-events-none"
                 />
-                {/* 하단 2중 초록 웨이브 마감 (화면 최하단까지 빈 여백 0px 보장) */}
-                <svg
-                  viewBox="0 0 390 46"
-                  preserveAspectRatio="none"
-                  className="pointer-events-none absolute bottom-0 inset-x-0 w-full h-[36px] z-20 block"
-                  aria-hidden="true"
-                >
-                  <path
-                    d="M0 18 C 95 44, 240 2, 390 22 L 390 46 L 0 46 Z"
-                    fill="#34A853"
-                    fillOpacity="0.65"
-                  />
-                  <path
-                    d="M0 28 C 120 48, 260 10, 390 28 L 390 46 L 0 46 Z"
-                    fill="#0E712F"
-                  />
-                </svg>
               </div>
             </div>
 
