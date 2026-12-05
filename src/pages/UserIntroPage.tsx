@@ -9123,7 +9123,7 @@ export default function UserIntroPage() {
                   const currentYm = todayYmd.slice(0, 7);
                   const currentMonthNum = Number(todayYmd.slice(5, 7));
 
-                  // 로그인 후 표시할 이번 달(또는 다가오는) 실제 재배일정 최대 4건
+                  // 로그인 후 표시할 이번 달(또는 다가오는) 실제 재배일정 최대 2건
                   const thisMonthEvents = [...farmJournalUnifiedEvents]
                     .filter((ev) => ev.startDate.startsWith(currentYm))
                     .sort((a, b) => a.startDate.localeCompare(b.startDate));
@@ -9133,7 +9133,7 @@ export default function UserIntroPage() {
                       : [...farmJournalUnifiedEvents]
                           .filter((ev) => ev.startDate >= todayYmd)
                           .sort((a, b) => a.startDate.localeCompare(b.startDate));
-                  const previewEvents = upcomingFallbackEvents.slice(0, 4);
+                  const previewEvents = upcomingFallbackEvents.slice(0, 2);
 
                   const renderPreviewCropLineIcon = (cropKey: string) => {
                     if (cropKey === '마늘') {
@@ -9266,11 +9266,11 @@ export default function UserIntroPage() {
                           </div>
                         </div>
                       ) : (
-                        /* ---------- [로그인 후: 회원가입 버튼 제거 + 높이 확장하여 실제 이번 달 맞춤 일정 표시] ---------- */
-                        <div className="rounded-[24px] border border-[#C6DBC8] bg-[#F7FAF5] px-4 py-4 min-h-[268px] flex flex-col justify-between shadow-[0_2px_10px_rgba(14,113,47,0.04)]">
+                        /* ---------- [로그인 후: 회원가입 버튼 제거 + 높이 확장하여 실제 이번 달 맞춤 일정 2건 표시] ---------- */
+                        <div className="rounded-[24px] border border-[#C6DBC8] bg-[#F7FAF5] px-4 py-4 min-h-[224px] flex flex-col justify-between shadow-[0_2px_10px_rgba(14,113,47,0.04)]">
                           <div>
                             {/* 상단 헤더 */}
-                            <div className="flex items-center justify-between gap-2 mb-3">
+                            <div className="flex items-center justify-between gap-2 mb-3.5">
                               <h2 className="text-[18.5px] min-[390px]:text-[19.5px] font-black text-[#0E4A22] tracking-[-0.03em]">
                                 이번 달 재배일정 미리보기
                               </h2>
@@ -9289,7 +9289,7 @@ export default function UserIntroPage() {
                               </button>
                             </div>
 
-                            {/* 실제 이번 달 맞춤 재배일정 리스트 (최대 4건) */}
+                            {/* 실제 이번 달 맞춤 재배일정 리스트 (최대 2건) */}
                             {previewEvents.length > 0 ? (
                               <div className="space-y-2.5">
                                 {previewEvents.map((ev) => {
@@ -9305,7 +9305,7 @@ export default function UserIntroPage() {
                                         setFarmJournalSubView('day_list');
                                         setActiveMenu('영농일지');
                                       }}
-                                      className="w-full rounded-[13px] border border-[#DCE6DE] hover:border-[#0E712F] bg-white px-3.5 py-2.5 flex items-center justify-between gap-2 text-left transition cursor-pointer active:scale-[0.99]"
+                                      className="w-full rounded-[13px] border border-[#DCE6DE] hover:border-[#0E712F] bg-white px-3.5 py-3 flex items-center justify-between gap-2 text-left transition cursor-pointer active:scale-[0.99]"
                                     >
                                       <div className="flex items-center min-w-0 flex-1">
                                         <div className="w-7 flex items-center justify-center shrink-0">
