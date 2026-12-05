@@ -9266,89 +9266,13 @@ export default function UserIntroPage() {
                           </div>
                         </div>
                       ) : (
-                        /* ---------- [로그인 후: 회원가입 버튼 제거 + 높이 확장하여 실제 이번 달 맞춤 일정 2건 표시] ---------- */
-                        <div className="rounded-[24px] border border-[#C6DBC8] bg-[#F7FAF5] px-4 py-4 min-h-[224px] flex flex-col justify-between shadow-[0_2px_10px_rgba(14,113,47,0.04)]">
-                          <div>
-                            {/* 상단 헤더 */}
-                            <div className="flex items-center justify-between gap-2 mb-3.5">
-                              <h2 className="text-[18.5px] min-[390px]:text-[19.5px] font-black text-[#0E4A22] tracking-[-0.03em]">
-                                이번 달 재배일정 미리보기
-                              </h2>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setFarmJournalReturnContext(null);
-                                  setFarmJournalSubView('month');
-                                  setActiveMenu('영농일지');
-                                }}
-                                className="px-3 py-1 rounded-full bg-[#DCEBD9] hover:bg-[#CDE2C9] text-[#1A4D2A] text-[12.5px] font-extrabold shrink-0 cursor-pointer transition"
-                              >
-                                {thisMonthEvents.length > 0
-                                  ? `${currentMonthNum}월 · ${thisMonthEvents.length}건`
-                                  : `${currentMonthNum}월 일정`}
-                              </button>
-                            </div>
-
-                            {/* 실제 이번 달 맞춤 재배일정 리스트 (최대 2건) */}
-                            {previewEvents.length > 0 ? (
-                              <div className="space-y-2.5">
-                                {previewEvents.map((ev) => {
-                                  const [, mNum, dNum] = ev.startDate.split('-').map(Number);
-                                  const isTodayEv = ev.startDate === todayYmd;
-                                  return (
-                                    <button
-                                      key={ev.id}
-                                      type="button"
-                                      onClick={() => {
-                                        setFarmJournalSelectedDate(ev.startDate);
-                                        setFarmJournalFilterKey('전체');
-                                        setFarmJournalSubView('day_list');
-                                        setActiveMenu('영농일지');
-                                      }}
-                                      className="w-full rounded-[13px] border border-[#DCE6DE] hover:border-[#0E712F] bg-white px-3.5 py-3 flex items-center justify-between gap-2 text-left transition cursor-pointer active:scale-[0.99]"
-                                    >
-                                      <div className="flex items-center min-w-0 flex-1">
-                                        <div className="w-7 flex items-center justify-center shrink-0">
-                                          {renderPreviewCropLineIcon(ev.cropFilterKey)}
-                                        </div>
-                                        <div className="w-px h-5 bg-[#D4E0D6] mx-2.5 shrink-0" />
-                                        <span className="text-[14.5px] font-extrabold text-[#111827] tracking-[-0.02em] truncate">
-                                          {ev.cropLabel} · {ev.title}
-                                        </span>
-                                      </div>
-                                      <div className="flex items-center gap-1 shrink-0">
-                                        <span
-                                          className={`px-2 py-0.5 rounded-full text-[11px] font-extrabold ${
-                                            isTodayEv
-                                              ? 'bg-[#0E712F] text-white'
-                                              : 'bg-[#EFF6F1] text-[#0E712F]'
-                                          }`}
-                                        >
-                                          {isTodayEv ? '오늘' : `${mNum}/${dNum}`}
-                                        </span>
-                                        <ChevronRight className="w-4 h-4 text-slate-400" />
-                                      </div>
-                                    </button>
-                                  );
-                                })}
-                              </div>
-                            ) : (
-                              <div className="rounded-[14px] border border-dashed border-[#C6DBC8] bg-white/90 px-4 py-8 text-center space-y-2">
-                                <div className="text-[14.5px] font-extrabold text-[#1F2937]">
-                                  {currentMonthNum}월에 예정된 재배일정이 없습니다.
-                                </div>
-                                <p className="text-[12.5px] font-medium text-[#4B5563]">
-                                  재배작물을 추가하거나 캘린더에 일정을 등록해 보세요.
-                                </p>
-                              </div>
-                            )}
-                          </div>
-
-                          {/* 하단 요약 바 (회원가입 버튼 대신 전체 일정 바로가기) */}
-                          <div className="mt-3 pt-2 border-t border-[#DCE8DE] flex items-center justify-between text-[12.5px]">
-                            <span className="font-bold text-[#374151]">
-                              재배 중 작물 <b className="text-[#0E712F]">{cloudBaeCropList.length}건</b>
-                            </span>
+                        /* ---------- [로그인 후: 회원가입 버튼 및 하단 요약 바 없이 이번 달 맞춤 일정 2건 깔끔 표시] ---------- */
+                        <div className="rounded-[24px] border border-[#C6DBC8] bg-[#F7FAF5] px-4 py-4 shadow-[0_2px_10px_rgba(14,113,47,0.04)]">
+                          {/* 상단 헤더 */}
+                          <div className="flex items-center justify-between gap-2 mb-3">
+                            <h2 className="text-[18.5px] min-[390px]:text-[19.5px] font-black text-[#0E4A22] tracking-[-0.03em]">
+                              이번 달 재배일정 미리보기
+                            </h2>
                             <button
                               type="button"
                               onClick={() => {
@@ -9356,12 +9280,67 @@ export default function UserIntroPage() {
                                 setFarmJournalSubView('month');
                                 setActiveMenu('영농일지');
                               }}
-                              className="font-extrabold text-[#0E712F] inline-flex items-center gap-0.5 cursor-pointer"
+                              className="px-3 py-1 rounded-full bg-[#DCEBD9] hover:bg-[#CDE2C9] text-[#1A4D2A] text-[12.5px] font-extrabold shrink-0 cursor-pointer transition"
                             >
-                              <span>캘린더 전체 보기</span>
-                              <ChevronRight className="w-3.5 h-3.5" />
+                              {thisMonthEvents.length > 0
+                                ? `${currentMonthNum}월 · ${thisMonthEvents.length}건`
+                                : `${currentMonthNum}월 일정`}
                             </button>
                           </div>
+
+                          {/* 실제 이번 달 맞춤 재배일정 리스트 (최대 2건) */}
+                          {previewEvents.length > 0 ? (
+                            <div className="space-y-2.5">
+                              {previewEvents.map((ev) => {
+                                const [, mNum, dNum] = ev.startDate.split('-').map(Number);
+                                const isTodayEv = ev.startDate === todayYmd;
+                                return (
+                                  <button
+                                    key={ev.id}
+                                    type="button"
+                                    onClick={() => {
+                                      setFarmJournalSelectedDate(ev.startDate);
+                                      setFarmJournalFilterKey('전체');
+                                      setFarmJournalSubView('day_list');
+                                      setActiveMenu('영농일지');
+                                    }}
+                                    className="w-full rounded-[13px] border border-[#DCE6DE] hover:border-[#0E712F] bg-white px-3.5 py-2.5 flex items-center justify-between gap-2 text-left transition cursor-pointer active:scale-[0.99]"
+                                  >
+                                    <div className="flex items-center min-w-0 flex-1">
+                                      <div className="w-7 flex items-center justify-center shrink-0">
+                                        {renderPreviewCropLineIcon(ev.cropFilterKey)}
+                                      </div>
+                                      <div className="w-px h-5 bg-[#D4E0D6] mx-2.5 shrink-0" />
+                                      <span className="text-[14.5px] font-extrabold text-[#111827] tracking-[-0.02em] truncate">
+                                        {ev.cropLabel} · {ev.title}
+                                      </span>
+                                    </div>
+                                    <div className="flex items-center gap-1 shrink-0">
+                                      <span
+                                        className={`px-2 py-0.5 rounded-full text-[11px] font-extrabold ${
+                                          isTodayEv
+                                            ? 'bg-[#0E712F] text-white'
+                                            : 'bg-[#EFF6F1] text-[#0E712F]'
+                                        }`}
+                                      >
+                                        {isTodayEv ? '오늘' : `${mNum}/${dNum}`}
+                                      </span>
+                                      <ChevronRight className="w-4 h-4 text-slate-400" />
+                                    </div>
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          ) : (
+                            <div className="rounded-[14px] border border-dashed border-[#C6DBC8] bg-white/90 px-4 py-5 text-center space-y-1.5">
+                              <div className="text-[14px] font-extrabold text-[#1F2937]">
+                                {currentMonthNum}월에 예정된 재배일정이 없습니다.
+                              </div>
+                              <p className="text-[12px] font-medium text-[#4B5563]">
+                                재배작물을 추가하거나 캘린더에 일정을 등록해 보세요.
+                              </p>
+                            </div>
+                          )}
                         </div>
                       )}
                     </div>
